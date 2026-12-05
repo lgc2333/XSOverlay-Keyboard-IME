@@ -20,7 +20,7 @@ native/                            IngameIME.dll 的 CMake 构建
   IngameIME-Common/                子模块；上游的公共头文件
   shim/shim.cpp                    插件调用的 C ABI；LGPL，编进那个库
 web/                               键盘页脚本；TypeScript 加一份样式表，打包后注入
-loader/BepInEx/                    Exodus 插件加载器的 fork 子模块
+BepInEx-XSOverlay/                    Exodus 插件加载器的 fork 子模块
 scripts/pack.ps1                   把插件打包到 dist/
 Directory.Build.props              共享编译设置
 Directory.Build.targets            可选的部署目标
@@ -88,7 +88,7 @@ pnpm --dir web test
 
 ## 运行时约束
 
-- [加载器 README](loader/BepInEx/README.md) 说明未验证构建的警告、配套 .NET 运行时要求和恢复步骤。手动运行 `dotnet build` 时，可用 `-p:LoaderDir=<path>` 指向解压后的 `BepInEx/core`。
+- [加载器 README](BepInEx-XSOverlay/README.md) 说明未验证构建的警告、配套 .NET 运行时要求和恢复步骤。手动运行 `dotnet build` 时，可用 `-p:LoaderDir=<path>` 指向解压后的 `BepInEx/core`。
 - 主线程工作在 `HostCommands.Update` 的补丁中执行。CEF 桥接通过键盘页自己的 WebSocket 传送消息。
 - 输入法的中英状态归用户：绝不从代码切它，也绝不读模式。按输入法是否组字来分流按键。见 ADR 0026。
 - 修改 ChatBox 广播或正式发送衔接前读 [0052](docs/adr/0052-broadcast-chatbox-previews-and-keep-native-submission.md)。Beta 724 的 composer 没有原生错误条，插件在提示节点显示正式发送、超限和前台恢复的失败原因。

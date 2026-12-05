@@ -31,7 +31,7 @@ if ($LoaderArchive) {
 }
 else {
     if ($LoaderSha256) { throw 'Pass -LoaderArchive with -LoaderSha256.' }
-    $loaderPack = Join-Path $repo 'loader/BepInEx/pack-xsoverlay.ps1'
+    $loaderPack = Join-Path $repo 'BepInEx-XSOverlay/pack-xsoverlay.ps1'
     $arguments = @{ OutputDirectory = $output }
     if ($RuntimeArchive) { $arguments.RuntimeArchive = [IO.Path]::GetFullPath($RuntimeArchive, $repo) }
     $LoaderArchive = (& $loaderPack @arguments).FullName

@@ -189,9 +189,9 @@ pnpm --dir web build
 Build BepInEx-XSOverlay.
 
 ```powershell
-dotnet build loader/BepInEx/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
+dotnet build BepInEx-XSOverlay/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
   -p:XSOverlayCoreCLR=true -p:GeneratePackageOnBuild=false `
-  "-p:BuildDir=$PWD/loader/BepInEx/bin"
+  "-p:BuildDir=$PWD/BepInEx-XSOverlay/bin"
 ```
 
 Then build the plugin:

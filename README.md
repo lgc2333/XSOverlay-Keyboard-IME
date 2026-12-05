@@ -186,9 +186,9 @@ pnpm --dir web build
 构建 BepInEx-XSOverlay。
 
 ```powershell
-dotnet build loader/BepInEx/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
+dotnet build BepInEx-XSOverlay/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
   -p:XSOverlayCoreCLR=true -p:GeneratePackageOnBuild=false `
-  "-p:BuildDir=$PWD/loader/BepInEx/bin"
+  "-p:BuildDir=$PWD/BepInEx-XSOverlay/bin"
 ```
 
 然后编译插件：

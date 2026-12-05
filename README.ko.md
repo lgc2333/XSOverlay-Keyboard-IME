@@ -189,9 +189,9 @@ pnpm --dir web build
 BepInEx-XSOverlay를 빌드합니다.
 
 ```powershell
-dotnet build loader/BepInEx/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
+dotnet build BepInEx-XSOverlay/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
   -p:XSOverlayCoreCLR=true -p:GeneratePackageOnBuild=false `
-  "-p:BuildDir=$PWD/loader/BepInEx/bin"
+  "-p:BuildDir=$PWD/BepInEx-XSOverlay/bin"
 ```
 
 그다음 플러그인을 빌드합니다.

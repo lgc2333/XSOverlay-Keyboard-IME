@@ -5,7 +5,7 @@ web/pnpm-lock.yaml
 native/IngameIME_Win32/
 native/IngameIME-Common/
 native/build/
-loader/BepInEx/
+BepInEx-XSOverlay/
 
 # Local scratch; git-ignored.
 temp/
