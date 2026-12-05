@@ -87,11 +87,21 @@ AI エージェントと最後の難しい不具合を直す中で、システ�
 
 ### インストール後
 
+#### ファイルとログ
+
 プラグインのファイルは `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` にあります。ログは `Modules\ApplicationCore\BepInEx\LogOutput.log` で、本プラグインの行は `[ime]` で始まります。
+
+フォーカスが外れる場合やキー入力が消える場合は、同じ `BepInEx` フォルダ内の `config/BepInEx.cfg` を開きます。`[Logging.Disk]` の `LogLevels` に `Debug` を追加し、XSOverlay を再起動します。再現後、`[ime] [focus]` で始まるログを確認します。
+
+#### XSOverlay の更新後
 
 Steam で XSOverlay を更新したり、ゲームファイルの整合性を確認したりすると、ローダーが起動しなくなることがあります。インストールに成功すると、インストーラーと展開した一時フォルダが自動で削除されます。プラグインが動作しない場合は、ZIP を再度展開してからインストーラーを実行します。
 
+#### アンインストール
+
 アンインストールするには、XSOverlay を終了します。`Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` フォルダを削除します。ほかのプラグインがローダーを使用していない場合は、[ローダーの復元手順](https://github.com/lgc2333/BepInEx-XSOverlay#install)に従います。
+
+#### 設定
 
 変換中の文字列は既定で候補バーの左側に表示されます。入力欄の上に表示するには、XSOverlay の「キーボード → レイアウト」で `Preedit position` を `Above the text box` に設定してください。
 

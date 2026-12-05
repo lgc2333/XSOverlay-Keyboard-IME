@@ -87,11 +87,21 @@ The archive holds the plugin, BepInEx-XSOverlay x64, and the matching .NET runti
 
 ### After the install
 
+#### Files and logs
+
 The plugin files are in `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`. The log is `Modules\ApplicationCore\BepInEx\LogOutput.log`, and each plugin line starts with `[ime]`.
+
+For focus loss or missed keys, open `config/BepInEx.cfg` in the same `BepInEx` folder. Add `Debug` to `LogLevels` under `[Logging.Disk]`. Restart XSOverlay. After reproducing the issue, look for log lines that start with `[ime] [focus]`.
+
+#### After an XSOverlay update
 
 Steam updates and game file verification can stop the loader from starting. After a successful installation, the installer removes its scripts and staging folder. If the plugin does not load, extract the ZIP again and run the installer.
 
+#### Uninstall
+
 To uninstall, quit XSOverlay. Delete the `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` folder. If no other plugins use the loader, follow the [loader restore instructions](https://github.com/lgc2333/BepInEx-XSOverlay#install) to remove it.
+
+#### Configuration
 
 Preedit appears to the left of the candidates by default. To move it above the text box, set `Preedit position` to `Above the text box` under Keyboard → Layout in XSOverlay.
 

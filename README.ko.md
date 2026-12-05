@@ -87,11 +87,21 @@ AI 에이전트와 마지막 몇 가지 어려운 버그를 고치면서, 시스
 
 ### 설치 후
 
+#### 파일과 로그
+
 플러그인 파일은 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`에 있습니다. 로그는 `Modules\ApplicationCore\BepInEx\LogOutput.log`이고, 이 플러그인의 줄은 `[ime]`로 시작합니다.
+
+포커스가 풀리거나 키 입력이 누락되면 같은 `BepInEx` 폴더의 `config/BepInEx.cfg`를 엽니다. `[Logging.Disk]`의 `LogLevels`에 `Debug`를 추가합니다. XSOverlay를 다시 시작합니다. 문제를 재현한 뒤 `[ime] [focus]`로 시작하는 로그를 확인합니다.
+
+#### XSOverlay 업데이트 후
 
 Steam에서 XSOverlay를 업데이트하거나 게임 파일 무결성을 검사하면 로더가 시작되지 않을 수 있습니다. 설치에 성공하면 설치 프로그램과 압축을 푼 임시 폴더가 자동으로 삭제됩니다. 플러그인이 작동하지 않으면 ZIP 파일을 다시 풀고 설치 프로그램을 실행합니다.
 
+#### 제거
+
 플러그인을 제거하려면 XSOverlay를 종료합니다. `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` 폴더를 지웁니다. 다른 플러그인이 로더를 사용하지 않을 때 [로더 복원 안내](https://github.com/lgc2333/BepInEx-XSOverlay#install)를 따릅니다.
+
+#### 설정
 
 조합 중인 문자열은 기본적으로 후보 표시줄 왼쪽에 표시됩니다. 입력란 위에 표시하려면 XSOverlay의 「키보드 → 레이아웃」에서 `Preedit position`을 `Above the text box`로 설정하세요.
 

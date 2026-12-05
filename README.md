@@ -84,11 +84,21 @@ VRChat 里的中文输入，试过的两个方案都不够用。
 
 ### 装好之后
 
+#### 文件与日志
+
 插件文件在 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`。日志在 `Modules\ApplicationCore\BepInEx\LogOutput.log`，本插件写入的行以 `[ime]` 开头。
+
+排查失焦或按键丢失时，在同一 `BepInEx` 目录的 `config/BepInEx.cfg` 中给 `[Logging.Disk]` 的 `LogLevels` 加上 `Debug`，再重启 XSOverlay。复现后查看以 `[ime] [focus]` 开头的日志。
+
+#### 本体更新之后
 
 Steam 更新 XSOverlay 或验证游戏文件完整性后，加载器可能失效。安装成功后，安装器和解压出的暂存目录会自动删除。如果插件没有生效，请重新解压 ZIP，再运行安装器。
 
+#### 卸载
+
 要卸载插件，先退出 XSOverlay。删除 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` 文件夹。若没有其他插件使用加载器，可以按[加载器的恢复说明](https://github.com/lgc2333/BepInEx-XSOverlay#install)移除加载器。
+
+#### 配置
 
 组字串默认显示在候选栏左侧。要移到输入框上方，在 XSOverlay 的「键盘 → 布局」中将 `Preedit position` 设为 `Above the text box`。
 
