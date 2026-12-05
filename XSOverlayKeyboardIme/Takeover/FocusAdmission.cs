@@ -132,10 +132,10 @@ namespace XSOverlayKeyboardIme.Takeover
             }
         }
 
-        internal bool Revoke(out FocusTicket clear)
+        internal bool Revoke(out FocusTicket retired, out FocusTicket clear)
         {
             lock (_sync)
-                return RevokeLocked(out clear);
+                return RevokeLocked(out retired, out clear);
         }
 
         internal bool Revoke(FocusTicket ticket, out FocusTicket clear)
@@ -148,7 +148,7 @@ namespace XSOverlayKeyboardIme.Takeover
                     return false;
                 }
 
-                return RevokeLocked(out clear);
+                return RevokeLocked(out _, out clear);
             }
         }
 
@@ -161,15 +161,17 @@ namespace XSOverlayKeyboardIme.Takeover
                     return false;
                 if (_phase != Phase.Open && !_ticket.SameRequest(ticket))
                     return false;
-                return RevokeLocked(out clear);
+                return RevokeLocked(out _, out clear);
             }
         }
 
-        private bool RevokeLocked(out FocusTicket clear)
+        private bool RevokeLocked(out FocusTicket retired, out FocusTicket clear)
         {
+            retired = default;
             clear = default;
             if (_phase == Phase.Detached || _phase == Phase.Clearing)
                 return false;
+            retired = _ticket;
             _ticket = new FocusTicket(_ticket.Document, _ticket.Revision + 1);
             _phase = Phase.Clearing;
             clear = _ticket;

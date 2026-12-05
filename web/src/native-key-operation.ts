@@ -1,31 +1,55 @@
+import { findComposer } from './composer-focus'
+import type { FocusCancellationTrace, NativeKeyResult } from './native-bridge'
 import { reportNativeKey } from './native-bridge'
+
+// See ADR 0066. Submission and the corresponding DOM event travel on separate paths.
+const NativeKeyTimeoutMs = 500
+
+interface NativeEdge {
+  token: string
+  key: number
+  up: boolean
+  seen: boolean
+  deadline?: number
+  mismatch?: 'timeout-different-key' | 'timeout-different-edge'
+}
 
 /** A native edge completes after its real event and the browser default action. */
 export function nativeKeyOperations() {
-  let pending: { token: string; key: number; up: boolean; seen: boolean } | null = null
+  let pending: NativeEdge | null = null
   const channel = new MessageChannel()
-  const finish = (success: boolean): void => {
+  const finish = (result: NativeKeyResult): void => {
     const operation = pending
     pending = null
-    if (operation != null) reportNativeKey(operation.token, success)
+    if (operation == null) return
+    window.clearTimeout(operation.deadline)
+    reportNativeKey(operation.token, result)
   }
   channel.port1.onmessage = (event: MessageEvent<string>) => {
-    if (pending?.token === event.data) finish(pending.seen)
+    if (pending?.seen === true && pending.token === event.data) finish('observed')
   }
+  const matches = (edge: NativeEdge, event: KeyboardEvent): boolean =>
+    edge.up === (event.type === 'keyup') &&
+    browserVirtualKey(event.keyCode) === browserVirtualKey(edge.key)
+
   const isRelayed = (event: KeyboardEvent): boolean => {
-    if (pending == null || !event.isTrusted || pending.up !== (event.type === 'keyup'))
-      return false
-    return browserVirtualKey(event.keyCode) === browserVirtualKey(pending.key)
+    return pending != null && event.isTrusted && event.target === findComposer() && matches(pending, event)
   }
   const observe = (event: KeyboardEvent): void => {
-    if (pending == null || !isRelayed(event)) return
+    if (!event.isTrusted || pending == null || pending.seen || event.target !== findComposer()) return
+    if (!matches(pending, event)) {
+      pending.mismatch = pending.up === (event.type === 'keyup')
+        ? 'timeout-different-key'
+        : 'timeout-different-edge'
+      return
+    }
     pending.seen = true
     channel.port2.postMessage(pending.token)
   }
   document.addEventListener('keydown', observe, true)
   document.addEventListener('keyup', observe, true)
-  window.addEventListener('pagehide', () => finish(false))
-  window.addEventListener('blur', () => finish(false))
+  window.addEventListener('pagehide', () => finish('page-hidden'))
+  window.addEventListener('blur', () => finish('window-blur'))
   return {
     isRelayed,
     armNativeKey(token: string, key: number, up: boolean): string {
@@ -33,11 +57,17 @@ export function nativeKeyOperations() {
       pending = { token, key, up, seen: false }
       return 'armed'
     },
-    finishNativeKey(token: string): void {
-      if (pending?.token === token) channel.port2.postMessage(token)
+    nativeKeySubmitted(token: string): void {
+      const operation = pending
+      if (operation == null || operation.token !== token || operation.seen || operation.deadline != null)
+        return
+      operation.deadline = window.setTimeout(() => {
+        if (pending === operation && !operation.seen)
+          finish(operation.mismatch ?? 'timeout-no-event')
+      }, NativeKeyTimeoutMs)
     },
-    cancelNativeKey(): void {
-      finish(false)
+    cancelNativeKey(reason: FocusCancellationTrace['cancelReason'] | 'host-cancelled' = 'host-cancelled'): void {
+      finish(reason)
     },
   }
 }

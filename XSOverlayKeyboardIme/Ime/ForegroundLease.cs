@@ -1,7 +1,6 @@
 using System;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
-using System.Text;
-using XSOverlayKeyboardIme.Diagnostics;
 using XSOverlayKeyboardIme.Input;
 using XSOverlayKeyboardIme.Interop;
 using XSOverlayKeyboardIme.Takeover;
@@ -12,29 +11,66 @@ namespace XSOverlayKeyboardIme.Ime
     internal sealed class ForegroundLease
     {
         private readonly ForegroundAcquisition _acquisition;
+        private readonly Platform _platform = new Platform();
+        private readonly IntPtr _host;
 
         internal ForegroundLease(IntPtr hostWindow)
         {
-            _acquisition = new ForegroundAcquisition(new Platform(), hostWindow);
+            _host = hostWindow;
+            _acquisition = new ForegroundAcquisition(_platform, hostWindow);
         }
 
-        internal bool Acquire(Func<bool> valid)
+        internal bool Acquire(Func<bool> valid, FocusTicket ticket)
         {
-            bool acquired = _acquisition.Acquire(valid);
-            HostLog.Info("composer foreground acquisition -> " + acquired);
+            long started = DateTimeOffset.UtcNow.ToUnixTimeMilliseconds();
+            IntPtr before = _platform.Foreground;
+            _platform.ResetAcquisitionTrace();
+            bool acquired = _acquisition.Acquire(valid, out string outcome);
+            string detail =
+                $" acquired={acquired} outcome={(acquired ? "held" : outcome)} startUnixMs={started}"
+                + $" before=0x{before.ToInt64():x} host=0x{_host.ToInt64():x} threadFocus=0x{_platform.Focus.ToInt64():x}"
+                + $" normalReturn={_platform.NormalResult} retryReturn={_platform.RetryResult}"
+                + $" guard={_platform.IdleBlock ?? "none"} altInserted={_platform.AltInserted?.ToString() ?? "not-attempted"}"
+                + $" altToRetryUs={_platform.AltToRetryUs?.ToString() ?? "not-attempted"}";
+            if (acquired)
+                FocusLog.Debug("foreground-acquisition", ticket, detail);
+            else
+                FocusLog.Warn("foreground-acquisition", ticket, detail);
             return acquired;
         }
 
         /// <summary>Observes focus only; old work must never reacquire it.</summary>
         internal bool Ensure() => _acquisition.Ensure();
 
-        internal bool Restore() => _acquisition.Restore();
+        internal bool Restore()
+        {
+            IntPtr before = Win32Native.GetForegroundWindow();
+            bool restored = _acquisition.Restore();
+            FocusLog.Debug("foreground-restore", detail: $" before=0x{before.ToInt64():x} restored={restored}");
+            return restored;
+        }
 
         /// <summary>Tries the normal foreground switch once. See ADR 0041.</summary>
         private sealed class Platform : IForegroundPlatform
         {
+            private long? _altInsertedAt;
+            internal bool? NormalResult { get; private set; }
+            internal bool? RetryResult { get; private set; }
+            internal uint? AltInserted { get; private set; }
+            internal long? AltToRetryUs { get; private set; }
+            internal string IdleBlock { get; private set; }
             public IntPtr Foreground => Win32Native.GetForegroundWindow();
             public IntPtr Focus => Win32Native.GetFocus();
+
+            internal void ResetAcquisitionTrace()
+            {
+                _altInsertedAt = null;
+                NormalResult = null;
+                RetryResult = null;
+                AltInserted = null;
+                AltToRetryUs = null;
+                IdleBlock = null;
+            }
 
             public WindowIdentity? Identify(IntPtr window)
             {
@@ -46,8 +82,17 @@ namespace XSOverlayKeyboardIme.Ime
 
             public bool RequestForeground(IntPtr window)
             {
+                bool retry = _altInsertedAt.HasValue;
+                if (retry)
+                {
+                    AltToRetryUs = Stopwatch.GetElapsedTime(_altInsertedAt.Value).Ticks / 10;
+                    _altInsertedAt = null;
+                }
                 bool result = Win32Native.SetForegroundWindow(window);
-                HostLog.Info("SetForegroundWindow returned " + result + "; actual foreground " + Describe(Foreground));
+                if (retry)
+                    RetryResult = result;
+                else
+                    NormalResult = result;
                 return result;
             }
 
@@ -56,18 +101,24 @@ namespace XSOverlayKeyboardIme.Ime
             public bool KeysAndMenusIdle(IntPtr original)
             {
                 if (!ForegroundKeyState.IsIdle(Win32Native.GetAsyncKeyState))
+                {
+                    IdleBlock = "held-input";
                     return false;
+                }
                 uint originalThread = Win32Native.GetWindowThreadProcessId(original, out _);
-                return originalThread != 0 && MenusIdle(originalThread) && MenusIdle(0);
+                IdleBlock =
+                    originalThread == 0 ? "foreground-thread-unavailable" : MenuBlock(originalThread) ?? MenuBlock(0);
+                return IdleBlock == null;
             }
 
-            private static bool MenusIdle(uint thread)
+            private static string MenuBlock(uint thread)
             {
                 var info = new Win32Native.GuiThreadInfo { Size = (uint)Marshal.SizeOf<Win32Native.GuiThreadInfo>() };
-                return Win32Native.GetGUIThreadInfo(thread, ref info)
-                    && (info.Flags & 0x1c) == 0
-                    && info.MenuOwner == IntPtr.Zero
-                    && info.MoveSize == IntPtr.Zero;
+                if (!Win32Native.GetGUIThreadInfo(thread, ref info))
+                    return "gui-thread-info-unavailable";
+                return (info.Flags & 0x1c) == 0 && info.MenuOwner == IntPtr.Zero && info.MoveSize == IntPtr.Zero
+                    ? null
+                    : "menu-or-window-move-active";
             }
 
             public uint InsertAltPair()
@@ -78,23 +129,10 @@ namespace XSOverlayKeyboardIme.Ime
                     KeyInput.Create(VirtualKey.LeftAlt, Win32Native.KeyEventKeyUp),
                 };
                 uint count = Win32Native.SendInput(2, input, Marshal.SizeOf<NativeInput>());
-                HostLog.Info("foreground Alt pair inserted " + count + "/2; input processing is not fenced");
+                _altInsertedAt = Stopwatch.GetTimestamp();
+                AltInserted = count;
                 return count;
             }
-        }
-
-        internal static string Describe(IntPtr hwnd)
-        {
-            if (hwnd == IntPtr.Zero)
-            {
-                return "(none)";
-            }
-
-            var className = new StringBuilder(128);
-            Win32Native.GetClassNameW(hwnd, className, className.Capacity);
-            var module = new StringBuilder(256);
-            Win32Native.GetWindowModuleFileNameW(hwnd, module, (uint)module.Capacity);
-            return "0x" + hwnd.ToInt64().ToString("x") + " class=" + className + " module=" + module;
         }
     }
 }

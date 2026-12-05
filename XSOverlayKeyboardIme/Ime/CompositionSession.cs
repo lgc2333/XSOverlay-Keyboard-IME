@@ -71,7 +71,6 @@ namespace XSOverlayKeyboardIme.Ime
                 _open = true;
             }
 
-            HostLog.Info("feed " + stroke.Describe());
             if (!_feeder.Send(stroke, owner))
             {
                 if (!_ime.Composing)
@@ -131,7 +130,6 @@ namespace XSOverlayKeyboardIme.Ime
                 return false;
             }
 
-            HostLog.Info("the IME passed through '" + typed + "'");
             _onCommitted(typed);
             return true;
         }
@@ -173,7 +171,6 @@ namespace XSOverlayKeyboardIme.Ime
         /// <summary>The IME finished a composition; this is the text the page receives. See ADR 0032.</summary>
         private void HandleCommit(string text)
         {
-            HostLog.Info("committed '" + text + "'");
             if (!_ime.Composing)
                 End();
             if (text.Length > 0)

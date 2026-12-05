@@ -65,6 +65,46 @@ test('revoke clears focus before ack, rejects input while closed and accepts one
   expect((await requests(page)).map((item) => item.revision)).toEqual([1, 2])
 })
 
+test('focusout reports the event time and only the category of the next focus target', async ({
+  page,
+}) => {
+  await page.locator('#keyboard-voice-input').click()
+  await page.evaluate(() => {
+    window.__xsoKeyboardIme!.applyFocus({ kind: 'held', document: 'document-a', revision: 1, request: 1 })
+  })
+  await page.locator('#after').focus()
+  const cancellation = await page.evaluate(() => {
+    const message = window.messages.find((item) => item.includes('"kind":"cancel-focus"'))!
+    return JSON.parse(message.slice('xso-keyboard-ime focus '.length))
+  })
+  expect(cancellation).toMatchObject({
+    cancelReason: 'focusout',
+    nextFocus: 'other-element',
+    pageEventUnixMs: expect.any(Number),
+    revision: 1,
+    request: 1,
+  })
+})
+
+test('a matching key on another input cannot acknowledge a pending composer edit', async ({ page }) => {
+  const other = page.locator('#before')
+  await other.evaluate((input: HTMLInputElement) => { input.value = 'ab' })
+  await page.locator('#keyboard-voice-input').click()
+  await page.evaluate(() => {
+    const api = window.__xsoKeyboardIme!
+    api.applyFocus({ kind: 'held', document: 'document-a', revision: 1, request: 1 })
+    api.armNativeKey('old', 0x08, false)
+  })
+  await other.focus()
+  await expect(other).toBeFocused()
+  await page.keyboard.press('End')
+  await page.keyboard.press('Backspace')
+  await expect.poll(() => page.evaluate(() => window.messages.filter((message) =>
+    message.startsWith('xso-keyboard-ime native-result old '),
+  ))).toEqual(['xso-keyboard-ime native-result old focusout'])
+  await expect(other).toHaveValue('a')
+})
+
 test('Tab up uses the actual navigation target; a cross-revision pair never grants', async ({
   page,
 }) => {

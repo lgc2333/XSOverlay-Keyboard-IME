@@ -60,7 +60,7 @@ public sealed class KeyboardImePlugin : BasePlugin
 
     public override bool Unload()
     {
-        KeyboardPage.Detach();
+        KeyboardPage.Detach("plugin-unload");
         PreeditSettings.Unload();
         _harmony?.UnpatchSelf();
         _harmony = null;

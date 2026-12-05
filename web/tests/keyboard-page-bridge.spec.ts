@@ -108,7 +108,10 @@ test('the production bridge forwards messages again after XSOverlay replaces its
     window.__xsoKeyboardImeHost!.postMessage({
       kind: 'chatbox', body: { revision: 1, active: true, text: '', submitting: false },
     })
-    window.__xsoKeyboardImeHost!.postMessage({ kind: 'nativeDone', body: { id: '4', ok: true } })
+    window.__xsoKeyboardImeHost!.postMessage({
+      kind: 'nativeDone',
+      body: { id: '4', result: 'observed' },
+    })
   })
   const [preview, native] = (await messages()).slice(-2)
   expect(preview).toMatchObject({
@@ -119,6 +122,6 @@ test('the production bridge forwards messages again after XSOverlay replaces its
   expect(native).toMatchObject({
     kind: 'nativeDone',
     bridge: ready.bridge,
-    body: { id: '4', ok: true },
+    body: { id: '4', result: 'observed' },
   })
 })

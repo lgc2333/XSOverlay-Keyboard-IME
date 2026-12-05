@@ -129,7 +129,7 @@ internal static class KeyboardPatches
         private static void Postfix(string __0, bool __1)
         {
             if (!__1 && __0 == KeyboardPage.Sender)
-                KeyboardPage.Detach();
+                KeyboardPage.Detach("socket-disconnected");
         }
     }
 }

@@ -48,8 +48,9 @@ namespace XSOverlayKeyboardIme.Takeover
 
         internal bool Ensure() => _api.Foreground == _host && _api.Focus == _host;
 
-        internal bool Acquire(Func<bool> valid)
+        internal bool Acquire(Func<bool> valid, out string outcome)
         {
+            outcome = "before-foreground-request";
             if (!valid())
                 return false;
             var host = _api.Identify(_host);
@@ -59,25 +60,38 @@ namespace XSOverlayKeyboardIme.Takeover
             _previous = original.HasValue && original.Value.Handle != _host ? original : null;
             // Normal acquisition has no idle-key/menu prerequisite.
             bool normal = _api.RequestForeground(_host);
+            outcome = "request-retired-after-normal-call";
             if (!valid())
                 return false;
             if (_api.Foreground == _host)
             {
                 _api.FocusWindow(_host);
+                outcome = "normal-foreground-needs-host-focus";
                 return valid() && Ensure();
             }
             // A successful native return with activation not yet observed is not denial.
+            outcome = normal ? "normal-activation-not-observed" : "normal-denial-without-stable-foreground";
             if (normal || !original.HasValue || !Unchanged(host.Value, original.Value, valid))
                 return false;
-            if (!_api.KeysAndMenusIdle(original.Value.Handle) || !Unchanged(host.Value, original.Value, valid))
+            outcome = "alt-fallback-input-or-menu-not-idle";
+            if (!_api.KeysAndMenusIdle(original.Value.Handle))
                 return false;
-            if (_api.InsertAltPair() != 2 || !Unchanged(host.Value, original.Value, valid))
+            outcome = "foreground-or-request-changed-before-alt";
+            if (!Unchanged(host.Value, original.Value, valid))
+                return false;
+            outcome = "alt-pair-not-fully-inserted";
+            if (_api.InsertAltPair() != 2)
+                return false;
+            outcome = "foreground-or-request-changed-after-alt";
+            if (!Unchanged(host.Value, original.Value, valid))
                 return false;
             _api.RequestForeground(_host);
+            outcome = "request-retired-after-alt-retry";
             if (!valid())
                 return false;
             if (_api.Foreground == _host)
                 _api.FocusWindow(_host);
+            outcome = "alt-retry-did-not-confirm-host-focus";
             return valid() && Ensure();
         }
 

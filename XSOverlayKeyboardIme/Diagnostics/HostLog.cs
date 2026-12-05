@@ -18,6 +18,11 @@ namespace XSOverlayKeyboardIme.Diagnostics
             _sink?.LogInfo(Prefix + message);
         }
 
+        internal static void Debug(string message)
+        {
+            _sink?.LogDebug(Prefix + message);
+        }
+
         internal static void Warn(string message)
         {
             _sink?.LogWarning(Prefix + message);

@@ -13,7 +13,7 @@ public sealed class ForegroundAcquisitionTests
     {
         var api = new Platform { NormalSucceeds = succeeds, Idle = false };
         var lease = new ForegroundAcquisition(api, api.Host);
-        Assert.Equal(succeeds, lease.Acquire(() => true));
+        Assert.Equal(succeeds, lease.Acquire(() => true, out _));
         Assert.Equal(1, api.Requests);
         Assert.Equal(0, api.Alt);
         Assert.Equal(succeeds, lease.Ensure());
@@ -28,7 +28,9 @@ public sealed class ForegroundAcquisitionTests
     {
         var api = new Platform { Inserted = inserted };
         var lease = new ForegroundAcquisition(api, api.Host);
-        Assert.Equal(success, lease.Acquire(() => true));
+        Assert.Equal(success, lease.Acquire(() => true, out string outcome));
+        if (!success)
+            Assert.Equal("alt-pair-not-fully-inserted", outcome);
         Assert.Equal(calls, api.Requests);
         Assert.Equal(1, api.Alt);
     }
@@ -39,7 +41,7 @@ public sealed class ForegroundAcquisitionTests
         bool valid = true;
         var api = new Platform { OnRequest = () => valid = false };
         var lease = new ForegroundAcquisition(api, api.Host);
-        Assert.False(lease.Acquire(() => valid));
+        Assert.False(lease.Acquire(() => valid, out _));
         Assert.Equal(0, api.Alt);
         api.Foreground = (IntPtr)99;
         Assert.False(lease.Ensure());
@@ -52,7 +54,8 @@ public sealed class ForegroundAcquisitionTests
     {
         var api = new Platform { SuccessWithoutActivation = true };
         var lease = new ForegroundAcquisition(api, api.Host);
-        Assert.False(lease.Acquire(() => true));
+        Assert.False(lease.Acquire(() => true, out string outcome));
+        Assert.Equal("normal-activation-not-observed", outcome);
         Assert.Equal(1, api.Requests);
         Assert.Equal(0, api.Alt);
     }
@@ -76,7 +79,7 @@ public sealed class ForegroundAcquisitionTests
         };
         var lease = new ForegroundAcquisition(api, api.Host);
 
-        Assert.False(lease.Acquire(() => valid));
+        Assert.False(lease.Acquire(() => valid, out _));
         Assert.Equal(0, api.Alt);
         Assert.Equal(1, api.Requests);
     }
@@ -86,12 +89,12 @@ public sealed class ForegroundAcquisitionTests
     {
         var api = new Platform { NormalSucceeds = true };
         var lease = new ForegroundAcquisition(api, api.Host);
-        Assert.True(lease.Acquire(() => true));
+        Assert.True(lease.Acquire(() => true, out _));
         Assert.True(lease.Restore());
         Assert.False(lease.Restore());
         Assert.Equal(2, api.Requests);
         Assert.Equal((IntPtr)1, api.Foreground);
-        Assert.True(lease.Acquire(() => true));
+        Assert.True(lease.Acquire(() => true, out _));
         api.OriginalIdentityValid = false;
         Assert.False(lease.Restore());
         Assert.Equal(3, api.Requests);
@@ -102,7 +105,7 @@ public sealed class ForegroundAcquisitionTests
     {
         var api = new Platform { NormalSucceeds = true };
         var lease = new ForegroundAcquisition(api, api.Host);
-        Assert.True(lease.Acquire(() => true));
+        Assert.True(lease.Acquire(() => true, out _));
         api.Foreground = (IntPtr)99;
 
         Assert.False(lease.Restore());

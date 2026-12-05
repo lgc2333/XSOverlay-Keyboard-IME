@@ -18,7 +18,6 @@ namespace XSOverlayKeyboardIme.Ime
         internal const uint LanguageMessage = Win32Native.WmApp + 3;
         internal const uint ComposerMessage = Win32Native.WmApp + 4;
         internal const uint ProfileMessage = Win32Native.WmApp + 6;
-        internal const uint FocusLostMessage = Win32Native.WmApp + 9;
         private const uint DispatchMessage = Win32Native.WmApp + 8;
 
         private const string WindowClassName = "XSOverlayKeyboardImeHost";
@@ -33,6 +32,7 @@ namespace XSOverlayKeyboardIme.Ime
         private static HostWindow _current;
 
         private readonly Action<uint> _onHostMessage;
+        private readonly Action<string> _onFocusLost;
         private readonly HostTextBuffer _typed = new HostTextBuffer();
         private readonly object _dispatchLock = new object();
         private readonly Queue<Action> _actions = new Queue<Action>();
@@ -41,9 +41,10 @@ namespace XSOverlayKeyboardIme.Ime
         internal Func<bool> KeyboardPaused;
         internal Action<string> Typed;
 
-        private HostWindow(Action<uint> onHostMessage)
+        private HostWindow(Action<uint> onHostMessage, Action<string> onFocusLost)
         {
             _onHostMessage = onHostMessage;
+            _onFocusLost = onFocusLost;
         }
 
         internal IntPtr Handle
@@ -51,9 +52,9 @@ namespace XSOverlayKeyboardIme.Ime
             get { return _handle; }
         }
 
-        internal static HostWindow Create(Action<uint> onHostMessage)
+        internal static HostWindow Create(Action<uint> onHostMessage, Action<string> onFocusLost)
         {
-            var window = new HostWindow(onHostMessage);
+            var window = new HostWindow(onHostMessage, onFocusLost);
             window.CreateNative();
             _current = window;
             return window;
@@ -253,14 +254,17 @@ namespace XSOverlayKeyboardIme.Ime
                 HostWindow window = _current;
                 if (window != null)
                 {
-                    if (
-                        message == 0x0008
-                        || (message == 0x0006 && (wParam.ToInt64() & 0xffff) == 0)
-                        || (message == 0x001c && wParam == IntPtr.Zero)
-                    )
+                    string focusLoss = message switch
+                    {
+                        Win32Native.WmKillFocus => "win32-WM_KILLFOCUS",
+                        Win32Native.WmActivate when (wParam.ToInt64() & 0xffff) == 0 => "win32-WM_ACTIVATE-inactive",
+                        Win32Native.WmActivateApp when wParam == IntPtr.Zero => "win32-WM_ACTIVATEAPP-inactive",
+                        _ => null,
+                    };
+                    if (focusLoss != null)
                     {
                         // Revoke on the original STA before any asynchronous page update.
-                        window._onHostMessage(FocusLostMessage);
+                        window._onFocusLost(focusLoss);
                     }
                     if (message == DispatchMessage)
                     {

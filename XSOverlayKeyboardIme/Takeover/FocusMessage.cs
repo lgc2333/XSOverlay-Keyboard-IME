@@ -8,6 +8,9 @@ namespace XSOverlayKeyboardIme.Takeover
         public long Revision { get; set; }
         public long Request { get; set; }
         public int Index { get; set; }
+        public string CancelReason { get; set; }
+        public long PageEventUnixMs { get; set; }
+        public string NextFocus { get; set; }
         internal FocusTicket Ticket => new FocusTicket(Document, Revision, Request);
     }
 }

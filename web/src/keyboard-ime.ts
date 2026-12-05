@@ -52,7 +52,7 @@ export function installKeyboardIme(): void {
     switchKey.setActive(false)
     submit.clear(restored)
     releaseComposerFocus()
-  }, chatbox.beginEditing)
+  }, chatbox.beginEditing, nativeOperations.cancelNativeKey)
 
   window.__xsoKeyboardIme = {
     ...admission,

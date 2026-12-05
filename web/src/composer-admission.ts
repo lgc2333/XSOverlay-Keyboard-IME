@@ -1,5 +1,5 @@
 import { findComposer, hasComposerFocus } from './composer-focus'
-import type { FocusIdentity } from './native-bridge'
+import type { FocusCancellationTrace, FocusIdentity } from './native-bridge'
 import { reportFocus, useFocusIdentity } from './native-bridge'
 
 export interface FocusUpdate extends FocusIdentity {
@@ -8,7 +8,11 @@ export interface FocusUpdate extends FocusIdentity {
 }
 
 /** Admission follows page-event arrival (ADR 0060); native browser input stays untouched. */
-export function installComposerAdmission(clear: (restored: boolean) => void, beginEditing: () => void) {
+export function installComposerAdmission(
+  clear: (restored: boolean) => void,
+  beginEditing: () => void,
+  cancelNativeKey: (reason: FocusCancellationTrace['cancelReason']) => void,
+) {
   // Keyboard pages may use a non-secure local origin, where randomUUID is unavailable.
   const focusDocument = Array.from(
     crypto.getRandomValues(new Uint8Array(16)),
@@ -61,15 +65,16 @@ export function installComposerAdmission(clear: (restored: boolean) => void, beg
         reportFocus('cleared', captured)
       }
     } else if (update.revision === revision) {
-      if (update.kind === 'open' && phase === 'cleared') { phase = 'open'
-}
+      if (update.kind === 'open' && phase === 'cleared') {
+        phase = 'open'
+      }
       else if (
         update.kind === 'held' &&
         phase === 'pending' &&
         update.request === request
       ) {
         phase = 'held'
-}
+      }
     }
   }
   function unbindFocus(expected: string): void {
@@ -86,12 +91,13 @@ export function installComposerAdmission(clear: (restored: boolean) => void, beg
     beginEditing()
     if (!reportFocus('request', identity())) phase = 'closed'
   }
-  function cancel(): void {
+  function cancel(trace: FocusCancellationTrace): void {
     if (phase !== 'pending' && phase !== 'held') return
     const captured = identity()
     phase = 'closed'
     tab = null
-    reportFocus('cancel-focus', captured)
+    reportFocus('cancel-focus', captured, 0, trace)
+    cancelNativeKey(trace.cancelReason)
   }
 
   document.addEventListener(
@@ -104,7 +110,7 @@ export function installComposerAdmission(clear: (restored: boolean) => void, beg
         event.target === findComposer()
       ) {
         requestFocus()
-}
+      }
     },
     true,
   )
@@ -129,14 +135,19 @@ export function installComposerAdmission(clear: (restored: boolean) => void, beg
         hasComposerFocus()
       ) {
         requestFocus()
-}
+      }
     },
     true,
   )
   document.addEventListener(
     'focusout',
-    () => {
+    (event) => {
       const captured = identity()
+      const pageEventUnixMs = Date.now()
+      const related = event.relatedTarget
+      let nextFocus: FocusCancellationTrace['nextFocus'] = 'none'
+      if (related instanceof Element)
+        nextFocus = related.closest('.key') == null ? 'other-element' : 'keyboard-key'
       queueMicrotask(() => {
         if (
           captured.document === documentId &&
@@ -144,15 +155,17 @@ export function installComposerAdmission(clear: (restored: boolean) => void, beg
           captured.request === request &&
           !hasComposerFocus()
         ) {
-          cancel()
-}
+          cancel({ cancelReason: 'focusout', pageEventUnixMs, nextFocus })
+        }
       })
     },
     true,
   )
-  window.addEventListener('blur', cancel)
+  window.addEventListener('blur', () => cancel({
+    cancelReason: 'window-blur', pageEventUnixMs: Date.now(),
+  }))
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) cancel()
+    if (document.hidden) cancel({ cancelReason: 'document-hidden', pageEventUnixMs: Date.now() })
   })
 
   function ownsFocus(expected: FocusIdentity): boolean {

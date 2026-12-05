@@ -48,7 +48,7 @@ internal static class KeyboardPage
             {
                 if (_bridge == envelope.Bridge)
                     return;
-                Detach();
+                Detach("page-reconnected");
                 _bridge = envelope.Bridge;
                 ShowPreeditPlacement(PreeditSettings.Placement);
                 if (_visible)
@@ -74,17 +74,18 @@ internal static class KeyboardPage
             if (!_bound)
                 return;
             if (envelope.Kind == "inserted" && envelope.Body.GetProperty("id").GetInt64() == _writeId)
-                CompleteWrite(envelope.Body.GetProperty("ok").GetBoolean());
+            {
+                string outcome = TraceValue(envelope.Body, "outcome");
+                string cause = outcome is "empty" or "focus-lost" or "rejected" ? outcome : "page-result-unspecified";
+                CompleteWrite(envelope.Body.GetProperty("ok").GetBoolean(), cause);
+            }
             if (envelope.Kind == "nativeArmed")
                 NativeKeys.Armed(
                     envelope.Body.GetProperty("id").GetString(),
                     envelope.Body.GetProperty("ok").GetBoolean()
                 );
             if (envelope.Kind == "nativeDone")
-                NativeKeys.Complete(
-                    envelope.Body.GetProperty("id").GetString(),
-                    envelope.Body.GetProperty("ok").GetBoolean()
-                );
+                NativeKeys.Complete(envelope.Body.GetProperty("id").GetString(), TraceValue(envelope.Body, "result"));
             if (envelope.Kind == "chatbox")
                 ChatboxIntegration.Update(envelope.Body.Deserialize<ChatboxState>(Json));
             if (envelope.Kind == "candidate-area")
@@ -120,10 +121,11 @@ internal static class KeyboardPage
     {
         if (!_bound)
         {
+            FocusLog.Debug("writeback-failed", detail: " cause=page-unbound");
             done(false);
             return;
         }
-        CompleteWrite(false);
+        CompleteWrite(false, "superseded");
         _completeWrite = done;
         Send("insert", new { id = ++_writeId, text });
     }
@@ -162,7 +164,10 @@ internal static class KeyboardPage
         if (_bound)
             NativeKeys.Begin(key, up, completion);
         else
+        {
+            FocusLog.Debug("native-key-failed", detail: " cause=page-unbound");
             completion(false);
+        }
     }
 
     internal static void RefreshChatbox(int revision, bool success, string error)
@@ -179,9 +184,9 @@ internal static class KeyboardPage
             );
     }
 
-    internal static void Detach()
+    internal static void Detach(string cause)
     {
-        CloseDocument();
+        CloseDocument(cause);
         _bridge = null;
     }
 
@@ -189,7 +194,7 @@ internal static class KeyboardPage
     {
         _visible = visible;
         if (!visible)
-            CloseDocument();
+            CloseDocument("keyboard-hidden");
         else if (_bridge != null && _document == null)
             Bind();
     }
@@ -200,8 +205,10 @@ internal static class KeyboardPage
         Send("bind", new { document = _document, generation = ++_generation });
     }
 
-    private static void CloseDocument()
+    private static void CloseDocument(string cause)
     {
+        if (_document != null)
+            FocusLog.Debug("page-closed", detail: $" cause={cause}");
         ScrollArea = null;
         ChatboxIntegration.EndEditing();
         NativeKeys.Cancel();
@@ -209,16 +216,29 @@ internal static class KeyboardPage
             Send("unbind", _document);
         _bound = false;
         _document = null;
-        CompleteWrite(false);
+        CompleteWrite(false, cause);
         ImeHost.Current?.ForgetComposerDocument();
     }
 
-    private static void CompleteWrite(bool success)
+    private static void CompleteWrite(bool success, string cause)
     {
         Action<bool> done = _completeWrite;
         _completeWrite = null;
+        if (!success && done != null)
+        {
+            string detail = $" cause={cause} id={_writeId}";
+            if (cause == "rejected")
+                FocusLog.Warn("writeback-failed", detail: detail);
+            else
+                FocusLog.Debug("writeback-failed", detail: detail);
+        }
         done?.Invoke(success);
     }
+
+    private static string TraceValue(JsonElement body, string property) =>
+        body.TryGetProperty(property, out var value) && value.ValueKind == JsonValueKind.String
+            ? value.GetString()
+            : null;
 
     private static void SendPayload(string kind, object body)
     {

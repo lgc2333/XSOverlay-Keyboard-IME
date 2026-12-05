@@ -1,6 +1,7 @@
 ---
 status: accepted
 amends: ['0026']
+amended_by: ['0066']
 ---
 
 # 普通文字只经宿主结果写回

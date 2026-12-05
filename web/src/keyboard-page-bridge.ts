@@ -22,7 +22,7 @@ interface OperationBodies {
   insert: { id: number; text: string }
   return: { id: number; taken: boolean }
   armNativeKey: { id: string; key: number; up: boolean }
-  finishNativeKey: string
+  nativeKeySubmitted: string
   cancelNativeKey: null
   chatbox: { revision: number; success: boolean; error: string | null }
 }
@@ -102,9 +102,11 @@ function receive(event: MessageEvent<string>): void {
     case 'preeditPlacement':
       api.setPreeditPlacement(body)
       break
-    case 'insert':
-      report('inserted', { id: body.id, ok: api.insertText(body.text) === 'inserted' })
+    case 'insert': {
+      const outcome = api.insertText(body.text)
+      report('inserted', { id: body.id, ok: outcome === 'inserted', outcome })
       break
+    }
     case 'return':
       api.resolveReturn(body.id, body.taken)
       break
@@ -114,8 +116,8 @@ function receive(event: MessageEvent<string>): void {
         ok: api.armNativeKey(body.id, body.key, body.up) === 'armed',
       })
       break
-    case 'finishNativeKey':
-      api.finishNativeKey(body)
+    case 'nativeKeySubmitted':
+      api.nativeKeySubmitted(body)
       break
     case 'cancelNativeKey':
       api.cancelNativeKey()

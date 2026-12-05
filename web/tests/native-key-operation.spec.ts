@@ -62,15 +62,35 @@ test('native edit ack follows default action, including a no-op edge', async ({
   await page.keyboard.up('ArrowLeft')
 })
 
-test('a submission without a trusted native event fails once and releases pending state', async ({
+test('an early submission waits for Backspace and acknowledges its default action once', async ({
+  page,
+}) => {
+  const input = page.locator('input')
+  await input.fill('ab')
+  await page.evaluate(() => {
+    const api = window.__xsoKeyboardIme!
+    api.armNativeKey('1', 0x08, false)
+    api.nativeKeySubmitted('1')
+  })
+  const receipts = () => page.evaluate(() =>
+    window.messages.filter((value) => value.startsWith('xso-keyboard-ime native 1 ')),
+  )
+  await page.waitForTimeout(25)
+  expect(await receipts()).toEqual([])
+  await page.keyboard.press('Backspace')
+  await expect(input).toHaveValue('a')
+  await expect.poll(receipts).toEqual(['xso-keyboard-ime native 1 ok'])
+})
+
+test('a submission without a trusted native event times out once and releases pending state', async ({
   page,
 }) => {
   await page.evaluate(() => {
     const api = window.__xsoKeyboardIme!
     api.armNativeKey('1', 0x08, false)
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace' }))
-    api.finishNativeKey('1')
-    api.finishNativeKey('1')
+    api.nativeKeySubmitted('1')
+    api.nativeKeySubmitted('1')
   })
   await expect
     .poll(() =>
@@ -79,6 +99,9 @@ test('a submission without a trusted native event fails once and releases pendin
       ),
     )
     .toEqual(['xso-keyboard-ime native 1 failed'])
+  expect(await page.evaluate(() => window.messages)).toContain(
+    'xso-keyboard-ime native-result 1 timeout-no-event',
+  )
   expect(
     await page.evaluate(() =>
       window.__xsoKeyboardIme!.armNativeKey('2', 0x25, false),

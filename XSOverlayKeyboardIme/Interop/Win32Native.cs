@@ -8,7 +8,10 @@ namespace XSOverlayKeyboardIme.Interop
     internal static class Win32Native
     {
         internal const uint WmDestroy = 0x0002;
+        internal const uint WmActivate = 0x0006;
+        internal const uint WmKillFocus = 0x0008;
         internal const uint WmClose = 0x0010;
+        internal const uint WmActivateApp = 0x001c;
         internal const uint WmChar = 0x0102;
         internal const uint WmApp = 0x8000;
         internal const uint WmInputLangChange = 0x0051;
@@ -120,9 +123,6 @@ namespace XSOverlayKeyboardIme.Interop
 
         [DllImport("user32.dll")]
         internal static extern IntPtr GetFocus();
-
-        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
-        internal static extern uint GetWindowModuleFileNameW(IntPtr hwnd, StringBuilder path, uint maxCount);
 
         [DllImport("user32.dll")]
         internal static extern IntPtr SetFocus(IntPtr hwnd);

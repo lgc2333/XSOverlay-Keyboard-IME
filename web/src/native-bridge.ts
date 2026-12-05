@@ -4,6 +4,21 @@ export interface FocusIdentity {
   request: number
 }
 
+export interface FocusCancellationTrace {
+  cancelReason: 'focusout' | 'window-blur' | 'document-hidden'
+  pageEventUnixMs: number
+  nextFocus?: 'keyboard-key' | 'other-element' | 'none'
+}
+
+export type NativeKeyResult =
+  | 'observed'
+  | FocusCancellationTrace['cancelReason']
+  | 'timeout-no-event'
+  | 'timeout-different-key'
+  | 'timeout-different-edge'
+  | 'page-hidden'
+  | 'host-cancelled'
+
 export interface CandidateAreaBounds {
   left: number
   top: number
@@ -14,11 +29,11 @@ export interface CandidateAreaBounds {
 }
 
 interface PageMessageBodies {
-  focus: FocusIdentity & { kind: string; index: number }
+  focus: FocusIdentity & { kind: string; index: number } & Partial<FocusCancellationTrace>
   chatbox: { revision: number; active: boolean; text: string; submitting: boolean }
   'return-feedback': { numpad: boolean; x: number; y: number }
   'candidate-area': CandidateAreaBounds | null
-  nativeDone: { id: string; ok: boolean }
+  nativeDone: { id: string; result: NativeKeyResult }
 }
 
 export type PageMessage = {
@@ -31,8 +46,13 @@ export function useFocusIdentity(provider: () => FocusIdentity | null): void {
   focusIdentity = provider
 }
 
-export function reportFocus(kind: string, identity: FocusIdentity, index = 0): boolean {
-  return post({ kind: 'focus', body: { kind, ...identity, index } })
+export function reportFocus(
+  kind: string,
+  identity: FocusIdentity,
+  index = 0,
+  trace?: FocusCancellationTrace,
+): boolean {
+  return post({ kind: 'focus', body: { kind, ...identity, index, ...trace } })
 }
 
 function focusedAction(kind: string, index = 0): boolean {
@@ -60,8 +80,8 @@ export function reportCandidateArea(bounds: CandidateAreaBounds | null): boolean
   return post({ kind: 'candidate-area', body: bounds })
 }
 
-export function reportNativeKey(id: string, ok: boolean): void {
-  post({ kind: 'nativeDone', body: { id, ok } })
+export function reportNativeKey(id: string, result: NativeKeyResult): void {
+  post({ kind: 'nativeDone', body: { id, result } })
 }
 
 /** Press the IME's own mode button (ADR 0028). */

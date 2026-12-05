@@ -12,7 +12,8 @@ window.__xsoKeyboardImeHost = {
       const message = body.kind === 'return' ? `return-request ${body.index}` : body.kind
       window.messages.push(message)
     } else if (kind === 'nativeDone') {
-      window.messages.push(`xso-keyboard-ime native ${body.id} ${body.ok ? 'ok' : 'failed'}`)
+      window.messages.push(`xso-keyboard-ime native ${body.id} ${body.result === 'observed' ? 'ok' : 'failed'}`)
+      window.messages.push(`xso-keyboard-ime native-result ${body.id} ${body.result}`)
     } else {
       window.messages.push(`xso-keyboard-ime ${kind} ${JSON.stringify(body)}`)
     }

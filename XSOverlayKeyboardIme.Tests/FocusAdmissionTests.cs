@@ -16,9 +16,10 @@ public sealed class FocusAdmissionTests
         Assert.True(gate.TryAcquire(first));
         Assert.True(gate.Complete(first));
         Assert.True(gate.Allows(first));
-        Assert.True(gate.Revoke(out var next));
+        Assert.True(gate.Revoke(out var retired, out var next));
+        Assert.True(retired.SameRequest(first));
         Assert.False(gate.Allows(first));
-        Assert.False(gate.Revoke(out _));
+        Assert.False(gate.Revoke(out _, out _));
         Assert.False(gate.Acknowledge(clear));
         Assert.True(gate.Acknowledge(next));
         Assert.False(gate.TryAcquire(first));
@@ -54,7 +55,8 @@ public sealed class FocusAdmissionTests
         gate.Acknowledge(clear);
         var old = new FocusTicket("old-document", clear.Revision, 1);
         gate.TryAcquire(old);
-        gate.Revoke(out _);
+        Assert.True(gate.Revoke(out var retired, out _));
+        Assert.True(retired.SameRequest(old));
         Assert.False(gate.IsAcquiring(old));
         Assert.False(gate.Complete(old));
         var replacement = gate.Bind("new-document");
