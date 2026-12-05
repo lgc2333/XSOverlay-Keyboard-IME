@@ -135,7 +135,7 @@ internal static class ChatboxIntegration
         try
         {
             var bytes = OscMessageSerializer.Serialize(address, arguments);
-            Udp.Send(bytes, bytes.Length, endpoint);
+            Udp.Send(bytes.AsSpan(), endpoint);
         }
         catch (Exception error)
         {
