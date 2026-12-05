@@ -69,19 +69,17 @@ VRChat 裡的中文輸入，試過的兩個方案都不夠用。
 
 ### A. 快速安裝（連同插件載入器一起安裝）
 
-1. 從 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下載適用於 Beta 724 的 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`。
+1. 從 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下載 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`。
 2. 結束 XSOverlay。
-3. 在 Steam 收藏庫中按滑鼠右鍵點選 XSOverlay，選擇「管理」→「瀏覽本機檔案」。
-4. 備份將被覆寫的檔案。
-5. 把壓縮檔裡的全部檔案解壓縮進這個資料夾。
-6. 詢問是否覆寫時選擇覆寫。
-7. 啟動 XSOverlay 即可開始使用。
+3. 解壓縮壓縮檔。
+4. 按兩下 `Install-XSOverlayLoader.bat`。如果跳出目錄選擇視窗，請選擇 XSOverlay 安裝目錄。
+5. 啟動 XSOverlay 即可開始使用。
 
-這個壓縮檔裡是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 執行階段元件。之前裝過 BepInEx-XSOverlay 的話，解壓縮時會覆寫它的同名檔案。
+這個壓縮檔裡是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 執行階段元件。可以直接解壓縮到 XSOverlay 安裝目錄。安裝指令碼會備份要取代的檔案，並提示未經驗證的 XSOverlay 組建。
 
 ### B. 手動安裝（如果你安裝過 BepInEx-XSOverlay）
 
-1. 確認已安裝適用於 Beta 724 的 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。
+1. 確認已安裝 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。
 2. 從 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下載適用於 Beta 724 的 `XSOverlayKeyboardIme-<版本>.zip`。
 3. 結束 XSOverlay。
 4. 把插件包解壓縮進 `Modules\ApplicationCore\`，或把解壓縮出的插件資料夾複製到 `Modules\ApplicationCore\BepInEx\plugins\`。
@@ -90,6 +88,8 @@ VRChat 裡的中文輸入，試過的兩個方案都不夠用。
 ### 裝好之後
 
 插件檔案在 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`。日誌在 `Modules\ApplicationCore\BepInEx\LogOutput.log`，本插件寫入的行以 `[ime]` 開頭。
+
+Steam 更新 XSOverlay 或驗證遊戲檔案完整性後，載入器可能失效。安裝成功後，安裝程式和解壓縮出的暫存目錄會自動刪除。如果插件沒有生效，請重新解壓縮 ZIP，再執行安裝程式。
 
 要解除安裝插件，先結束 XSOverlay。刪除 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` 資料夾。若沒有其他插件使用載入器，可以依[載入器的還原說明](https://github.com/lgc2333/BepInEx-XSOverlay#install)移除載入器。
 
@@ -220,7 +220,7 @@ pwsh scripts/pack.ps1
 
 它在 `dist/` 寫出 `XSOverlayKeyboardIme-<版本>.zip`（只有插件）與 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`（插件加 BepInEx）。腳本用 csproj 裡的 `GameDir`，要換路徑就傳 `-GameDir`。
 
-預設從子模組建置獨立載入器套件，以乾淨的 Beta 724 安裝為輸入。用 `-RuntimeArchive` 可以提供本機 .NET 執行階段 ZIP。已有載入器套件時，用 `-LoaderArchive` 指定 ZIP，用 `-LoaderSha256` 驗證它。
+預設從子模組建置獨立載入器套件。用 `-RuntimeArchive` 可以提供本機 .NET 執行階段 ZIP。已有載入器套件時，用 `-LoaderArchive` 指定 ZIP，用 `-LoaderSha256` 驗證它。
 
 ## 致謝
 

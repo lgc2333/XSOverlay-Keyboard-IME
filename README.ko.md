@@ -69,19 +69,17 @@ AI 에이전트와 마지막 몇 가지 어려운 버그를 고치면서, 시스
 
 ### A. 빠른 설치 (플러그인 로더까지 함께 설치)
 
-1. [최신 릴리스](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest)에서 Beta 724용 `XSOverlayKeyboardIme-<버전>+BepInEx.zip`을 받습니다.
+1. [최신 릴리스](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest)에서 `XSOverlayKeyboardIme-<버전>+BepInEx.zip`을 받습니다.
 2. XSOverlay를 종료합니다.
-3. Steam 라이브러리에서 XSOverlay를 마우스 오른쪽 버튼으로 누르고 관리 > 로컬 파일 보기를 선택합니다.
-4. 덮어쓸 파일을 먼저 백업합니다.
-5. 압축 파일의 모든 파일을 이 폴더에 풉니다.
-6. 확인 메시지가 나타나면 덮어쓰기를 선택합니다.
-7. XSOverlay를 시작하면 바로 쓸 수 있습니다.
+3. 압축 파일을 풉니다.
+4. `Install-XSOverlayLoader.bat`를 더블 클릭합니다. 폴더 선택 창이 나타나면 XSOverlay 설치 폴더를 선택합니다.
+5. XSOverlay를 시작하면 바로 쓸 수 있습니다.
 
-이 압축 파일에는 플러그인, BepInEx-XSOverlay x64 및 대응하는 .NET 런타임 구성 요소가 들어 있습니다. BepInEx-XSOverlay를 먼저 설치했다면 압축을 풀 때 같은 이름의 파일을 덮어씁니다.
+이 압축 파일에는 플러그인, BepInEx-XSOverlay x64 및 대응하는 .NET 런타임 구성 요소가 들어 있습니다. XSOverlay 설치 폴더에 직접 압축을 풀 수 있습니다. 설치 프로그램은 교체할 파일을 백업합니다. 검증되지 않은 XSOverlay 빌드에는 경고를 표시합니다.
 
 ### B. 수동 설치 (BepInEx-XSOverlay를 설치한 경우)
 
-1. Beta 724용 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)가 설치되어 있는지 확인합니다.
+1. [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)가 설치되어 있는지 확인합니다.
 2. [최신 릴리스](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest)에서 Beta 724용 `XSOverlayKeyboardIme-<버전>.zip`을 받습니다.
 3. XSOverlay를 종료합니다.
 4. `Modules\ApplicationCore\`에 풉니다. 또는 푼 플러그인 폴더를 `Modules\ApplicationCore\BepInEx\plugins\`에 복사합니다.
@@ -90,6 +88,8 @@ AI 에이전트와 마지막 몇 가지 어려운 버그를 고치면서, 시스
 ### 설치 후
 
 플러그인 파일은 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`에 있습니다. 로그는 `Modules\ApplicationCore\BepInEx\LogOutput.log`이고, 이 플러그인의 줄은 `[ime]`로 시작합니다.
+
+Steam에서 XSOverlay를 업데이트하거나 게임 파일 무결성을 검사하면 로더가 시작되지 않을 수 있습니다. 설치에 성공하면 설치 프로그램과 압축을 푼 임시 폴더가 자동으로 삭제됩니다. 플러그인이 작동하지 않으면 ZIP 파일을 다시 풀고 설치 프로그램을 실행합니다.
 
 플러그인을 제거하려면 XSOverlay를 종료합니다. `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` 폴더를 지웁니다. 다른 플러그인이 로더를 사용하지 않을 때 [로더 복원 안내](https://github.com/lgc2333/BepInEx-XSOverlay#install)를 따릅니다.
 
@@ -220,7 +220,7 @@ pwsh scripts/pack.ps1
 
 `dist/XSOverlayKeyboardIme-<버전>.zip`(플러그인만)과 `dist/XSOverlayKeyboardIme-<버전>+BepInEx.zip`(플러그인과 BepInEx)을 씁니다. 스크립트는 저장소의 `GameDir`을 씁니다. 다른 폴더에서 빌드하려면 `-GameDir`를 넘깁니다.
 
-기본값은 수정되지 않은 Beta 724 설치를 사용해 서브모듈에서 독립 로더 패키지를 빌드합니다. 로컬 .NET 런타임 ZIP은 `-RuntimeArchive`로 지정할 수 있습니다. 기존 로더 ZIP은 `-LoaderArchive`로 지정하고 `-LoaderSha256`으로 검증합니다.
+기본값은 서브모듈에서 독립 로더 패키지를 빌드합니다. 로컬 .NET 런타임 ZIP은 `-RuntimeArchive`로 지정할 수 있습니다. 기존 로더 ZIP은 `-LoaderArchive`로 지정하고 `-LoaderSha256`으로 검증합니다.
 
 ## 감사의 말
 

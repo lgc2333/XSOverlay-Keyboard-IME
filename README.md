@@ -66,19 +66,17 @@ VRChat 里的中文输入，试过的两个方案都不够用。
 
 ### A. 快速安装（直接连带插件加载器一同安装）
 
-1. 从 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下载适用于 Beta 724 的 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`。
+1. 从 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下载 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`。
 2. 退出 XSOverlay。
-3. 在 Steam 库中右键 XSOverlay，选择「管理」→「浏览本地文件」。
-4. 备份将被覆盖的文件。
-5. 把压缩包里的全部文件解压进这个文件夹。
-6. 询问覆盖时选择覆盖。
-7. 启动 XSOverlay 即可开始使用。
+3. 解压压缩包。
+4. 双击 `Install-XSOverlayLoader.bat`。如果弹出目录选择窗口，请选择 XSOverlay 安装目录。
+5. 启动 XSOverlay 即可开始使用。
 
-这个压缩包里是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 运行时组件。之前装过 BepInEx-XSOverlay 的话，解压时会覆盖它的同名文件。
+这个压缩包里是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 运行时组件。可以直接解压到 XSOverlay 安装目录。安装脚本会备份要替换的文件，并提示未经验证的 XSOverlay 构建。
 
 ### B. 手动安装（如果你安装过 BepInEx-XSOverlay）
 
-1. 确认已安装适用于 Beta 724 的 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。
+1. 确认已安装 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。
 2. 从 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下载适用于 Beta 724 的 `XSOverlayKeyboardIme-<版本>.zip`。
 3. 退出 XSOverlay。
 4. 把插件包解压进 `Modules\ApplicationCore\`，或把解压出的插件文件夹复制到 `Modules\ApplicationCore\BepInEx\plugins\`。
@@ -87,6 +85,8 @@ VRChat 里的中文输入，试过的两个方案都不够用。
 ### 装好之后
 
 插件文件在 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`。日志在 `Modules\ApplicationCore\BepInEx\LogOutput.log`，本插件写入的行以 `[ime]` 开头。
+
+Steam 更新 XSOverlay 或验证游戏文件完整性后，加载器可能失效。安装成功后，安装器和解压出的暂存目录会自动删除。如果插件没有生效，请重新解压 ZIP，再运行安装器。
 
 要卸载插件，先退出 XSOverlay。删除 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` 文件夹。若没有其他插件使用加载器，可以按[加载器的恢复说明](https://github.com/lgc2333/BepInEx-XSOverlay#install)移除加载器。
 
@@ -217,7 +217,7 @@ pwsh scripts/pack.ps1
 
 它在 `dist/` 写出 `XSOverlayKeyboardIme-<版本>.zip`（只有插件）与 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`（插件加 BepInEx）。脚本用 csproj 里的 `GameDir`，要换路径就传 `-GameDir`。
 
-默认从子模块构建独立加载器包，以干净的 Beta 724 安装为输入。用 `-RuntimeArchive` 可以提供本地 .NET 运行时 ZIP。已有加载器包时，用 `-LoaderArchive` 指定 ZIP，用 `-LoaderSha256` 校验它。
+默认从子模块构建独立加载器包。用 `-RuntimeArchive` 可以提供本地 .NET 运行时 ZIP。已有加载器包时，用 `-LoaderArchive` 指定 ZIP，用 `-LoaderSha256` 校验它。
 
 ## 鸣谢
 

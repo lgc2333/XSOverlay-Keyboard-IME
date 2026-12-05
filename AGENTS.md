@@ -83,12 +83,12 @@ pnpm --dir web test
 - `GameDir` 指向 Exodus 的 Steam 安装目录。需要向另一个已安装加载器的目录部署时用 `DeployDir` 覆盖。正式打包以 `-LoaderArchive` 和 `-LoaderSha256` 锁定独立加载器 ZIP，编译和合包共用该 ZIP。
 - 回车与 ChatBox 浏览器回归复用 Exodus 的键盘模块，宿主答复由测试模拟。用 `XSOVERLAY_GAME_DIR` 指定安装路径。缺少页面模块时跳过相关用例。
 - 页面模块的真实 HTTP 路径以 `/apps/UserInterface/` 开头，回车测试服务器对旧路径与未知模块返回 404。
-- 日志落到安装目录的 `Modules/ApplicationCore/BepInEx/LogOutput.log`。插件单包解压到 `Modules/ApplicationCore`，加载器包和合包解压到 Steam 安装根目录。
+- 日志落到安装目录的 `Modules/ApplicationCore/BepInEx/LogOutput.log`。插件单包解压到 `Modules/ApplicationCore`。加载器包和合包共用安装脚本，从解压目录执行并合并当前安装的启动配置。
 - CI 只编译无游戏依赖的测试与原生库。插件构建需要本地 Exodus 程序集。
 
 ## 运行时约束
 
-- [加载器 README](loader/BepInEx/README.md) 说明 Beta 724 覆盖包的启动和恢复约束。手动运行 `dotnet build` 时，可用 `-p:LoaderDir=<path>` 指向解压后的 `BepInEx/core`。
+- [加载器 README](loader/BepInEx/README.md) 说明未验证构建的警告、配套 .NET 运行时要求和恢复步骤。手动运行 `dotnet build` 时，可用 `-p:LoaderDir=<path>` 指向解压后的 `BepInEx/core`。
 - 主线程工作在 `HostCommands.Update` 的补丁中执行。CEF 桥接通过键盘页自己的 WebSocket 传送消息。
 - 输入法的中英状态归用户：绝不从代码切它，也绝不读模式。按输入法是否组字来分流按键。见 ADR 0026。
 - 修改 ChatBox 广播或正式发送衔接前读 [0052](docs/adr/0052-broadcast-chatbox-previews-and-keep-native-submission.md)。Beta 724 的 composer 没有原生错误条，插件在提示节点显示正式发送、超限和前台恢复的失败原因。

@@ -20,7 +20,6 @@ $repo = Split-Path -Parent $PSScriptRoot
 $pluginName = 'XSOverlayKeyboardIme'
 $pluginProject = Join-Path $repo "$pluginName/$pluginName.csproj"
 $pluginFolder = "BepInEx/plugins/$pluginName"
-$application = 'Modules/ApplicationCore'
 $properties = ([xml](Get-Content -LiteralPath $pluginProject -Encoding UTF8 -Raw)).Project.PropertyGroup
 if (!$GameDir) { $GameDir = $properties.GameDir.InnerText }
 $game = (Resolve-Path -LiteralPath ([IO.Path]::GetFullPath($GameDir, $repo))).Path
@@ -33,7 +32,7 @@ if ($LoaderArchive) {
 else {
     if ($LoaderSha256) { throw 'Pass -LoaderArchive with -LoaderSha256.' }
     $loaderPack = Join-Path $repo 'loader/BepInEx/pack-xsoverlay.ps1'
-    $arguments = @{ GameDirectory = $game; OutputDirectory = $output }
+    $arguments = @{ OutputDirectory = $output }
     if ($RuntimeArchive) { $arguments.RuntimeArchive = [IO.Path]::GetFullPath($RuntimeArchive, $repo) }
     $LoaderArchive = (& $loaderPack @arguments).FullName
 }
@@ -48,31 +47,21 @@ if ($LoaderSha256 -and $archiveHash -ne $LoaderSha256) { throw 'The loader archi
 Write-Host "Loader archive: $LoaderArchive (SHA-256 $archiveHash)"
 $bundle = Join-Path $work 'bundle'
 Expand-Archive -LiteralPath $snapshot -DestinationPath $bundle
-$bundleApp = Join-Path $bundle $application
+$bundleApp = Join-Path $bundle '.BepInEx-XSOverlay-Payload'
 $loaderCore = Join-Path $bundleApp 'BepInEx/core'
 foreach ($name in 'BepInEx.Core.dll', 'BepInEx.NET.Common.dll', '0Harmony.dll', 'XSOverlayCompatibility.json') {
     if (!(Test-Path -LiteralPath (Join-Path $loaderCore $name) -PathType Leaf)) { throw "The loader archive is missing $name." }
 }
-$manifestName = 'XSOverlay.App.deps.json'
-$configName = 'XSOverlay.App.runtimeconfig.json'
-$loaderManifest = Get-Content -LiteralPath (Join-Path $bundleApp $manifestName) -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-$gameManifest = Get-Content -LiteralPath (Join-Path (Join-Path $game $application) $manifestName) -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-$loaderBuild = @($loaderManifest.libraries.Keys | Where-Object { $_ -like 'XSOverlay.Settings/*' }) -join ', '
-$gameBuild = @($gameManifest.libraries.Keys | Where-Object { $_ -like 'XSOverlay.Settings/*' }) -join ', '
-$loaderConfig = Get-Content -LiteralPath (Join-Path $bundleApp $configName) -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
-if (!$gameBuild -or $loaderBuild -ne $gameBuild -or $loaderManifest.runtimeTarget.name -ne $gameManifest.runtimeTarget.name) {
-    throw "The loader archive targets $loaderBuild, but the build references use $gameBuild."
+$compatibility = Get-Content -LiteralPath (Join-Path $loaderCore 'XSOverlayCompatibility.json') -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+$hook = $compatibility.hook
+if ($hook -notmatch '^[A-Za-z0-9.]+$' -or !(Test-Path -LiteralPath (Join-Path $loaderCore "$hook.dll") -PathType Leaf) -or
+    !(Test-Path -LiteralPath (Join-Path $bundle 'Install-XSOverlayLoader.ps1') -PathType Leaf) -or
+    !(Test-Path -LiteralPath (Join-Path $bundle 'Install-XSOverlayLoader.bat') -PathType Leaf)) {
+    throw 'The loader archive is missing its startup hook or installer.'
 }
-$hook = $loaderConfig.runtimeOptions.configProperties.STARTUP_HOOKS
-if ($hook -isnot [string] -or $hook -notmatch '^[A-Za-z0-9.]+$') {
-    throw 'The loader archive must register its startup hook by assembly name.'
-}
-$hookFile = "$hook.dll"
-$hookPaths = @($loaderManifest.targets[$loaderManifest.runtimeTarget.name].Values | ForEach-Object {
-    if ($_.runtime -and $_.runtime.Contains($hookFile)) { $_.runtime[$hookFile].localPath }
-} | Where-Object { $_ })
-if ($hookPaths.Count -ne 1 -or $hookPaths[0] -ne "BepInEx/core/$hookFile" -or !(Test-Path -LiteralPath (Join-Path $loaderCore $hookFile) -PathType Leaf)) {
-    throw 'The loader archive must register the portable XSOverlay startup hook.'
+if ((Test-Path -LiteralPath (Join-Path $bundleApp 'XSOverlay.App.deps.json')) -or
+    (Test-Path -LiteralPath (Join-Path $bundleApp 'XSOverlay.App.runtimeconfig.json'))) {
+    throw 'The loader archive must merge the installed XSOverlay configuration.'
 }
 $combinedPlugin = Join-Path $bundleApp $pluginFolder
 if (Test-Path -LiteralPath $combinedPlugin) { throw 'The loader archive already contains the IME plugin.' }

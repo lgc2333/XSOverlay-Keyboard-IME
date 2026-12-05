@@ -69,19 +69,17 @@ I cannot claim this is the best VR IME solution. With good tools already availab
 
 ### A. Quick install (the plugin loader comes with the plugin)
 
-1. Download `XSOverlayKeyboardIme-<version>+BepInEx.zip` for Beta 724 from the [latest release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest).
+1. Download `XSOverlayKeyboardIme-<version>+BepInEx.zip` from the [latest release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest).
 2. Quit XSOverlay.
-3. In the Steam library, right-click XSOverlay and choose Manage > Browse local files.
-4. Back up the files that the archive will replace.
-5. Extract every file of the archive into that folder.
-6. Overwrite files when asked.
-7. Start XSOverlay.
+3. Extract the archive.
+4. Double-click `Install-XSOverlayLoader.bat`. If asked, select the XSOverlay installation folder.
+5. Start XSOverlay.
 
-The archive holds the plugin, BepInEx-XSOverlay x64, and the matching .NET runtime components. If you already have BepInEx-XSOverlay, extraction replaces its matching files.
+The archive holds the plugin, BepInEx-XSOverlay x64, and the matching .NET runtime components. You can extract it into the XSOverlay installation folder. The installer backs up the files it replaces. It warns if the XSOverlay build is unverified.
 
 ### B. Manual install (for users who already have BepInEx-XSOverlay)
 
-1. Check that you have [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay) for Beta 724.
+1. Check that you have [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay).
 2. Download `XSOverlayKeyboardIme-<version>.zip` for Beta 724 from the [latest release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest).
 3. Quit XSOverlay.
 4. Extract the archive into `Modules\ApplicationCore\`, or copy the extracted plugin folder into `Modules\ApplicationCore\BepInEx\plugins\`.
@@ -90,6 +88,8 @@ The archive holds the plugin, BepInEx-XSOverlay x64, and the matching .NET runti
 ### After the install
 
 The plugin files are in `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`. The log is `Modules\ApplicationCore\BepInEx\LogOutput.log`, and each plugin line starts with `[ime]`.
+
+Steam updates and game file verification can stop the loader from starting. After a successful installation, the installer removes its scripts and staging folder. If the plugin does not load, extract the ZIP again and run the installer.
 
 To uninstall, quit XSOverlay. Delete the `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` folder. If no other plugins use the loader, follow the [loader restore instructions](https://github.com/lgc2333/BepInEx-XSOverlay#install) to remove it.
 
@@ -220,7 +220,7 @@ pwsh scripts/pack.ps1
 
 It writes `dist/XSOverlayKeyboardIme-<version>.zip` (plugin only) and `dist/XSOverlayKeyboardIme-<version>+BepInEx.zip` (plugin with BepInEx). The script reads `GameDir` from the project; pass `-GameDir` to build against another folder.
 
-By default the script builds the standalone loader archive from the submodule using a clean Beta 724 installation. Use `-RuntimeArchive` to supply a local .NET runtime ZIP. To use an existing loader archive, pass `-LoaderArchive` and verify it with `-LoaderSha256`.
+By default the script builds the standalone loader archive from the submodule. Use `-RuntimeArchive` to supply a local .NET runtime ZIP. To use an existing loader archive, pass `-LoaderArchive` and verify it with `-LoaderSha256`.
 
 ## Credits
 
