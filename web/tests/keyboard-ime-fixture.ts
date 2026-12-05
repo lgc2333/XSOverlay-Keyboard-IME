@@ -20,5 +20,5 @@ window.__xsoKeyboardImeHost = {
     return true
   },
 }
-installKeyboardIme()
+installKeyboardIme(() => {})
 if (location.protocol === 'http:') window.__xsoKeyboardIme?.setKeyboardFormat('ANSI')

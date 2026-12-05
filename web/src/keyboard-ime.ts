@@ -20,7 +20,7 @@ import { createSwitchKey } from './switch-key'
 import { installComposerAdmission } from './composer-admission'
 import { hasComposerFocus, releaseComposerFocus } from './composer-focus'
 
-export function installKeyboardIme(): void {
+export function installKeyboardIme(releaseKeyboardInputFocus: () => void): void {
   if (window.__xsoKeyboardIme != null) return
   const bar = createCandidateBar()
   const notice = createComposerNotice()
@@ -51,6 +51,8 @@ export function installKeyboardIme(): void {
     bar.render(null)
     switchKey.setActive(false)
     submit.clear(restored)
+    // Blurring the DOM input does not release XSOverlay's virtual keyboard target.
+    releaseKeyboardInputFocus()
     releaseComposerFocus()
   }, chatbox.beginEditing, nativeOperations.cancelNativeKey)
 

@@ -1,4 +1,4 @@
-import { Client, Send } from '/apps/Shared/js/api.js'
+import { Client, ReleaseKeyboardInputFocus, Send } from '/apps/Shared/js/api.js'
 import type { FocusUpdate } from './composer-admission'
 import type { ComposerStateView, CompositionView, PreeditPlacement, SwitchIconView } from './ime-view'
 import type { CandidateAreaBounds } from './native-bridge'
@@ -168,7 +168,7 @@ function connected(socket: WebSocket): void {
       return true
     },
   }
-  installKeyboardIme()
+  installKeyboardIme(ReleaseKeyboardInputFocus)
   window.__xsoKeyboardIme?.setKeyboardFormat(layout?.keyboardFormat ?? null)
   report('ready', null)
 }

@@ -6,6 +6,7 @@ test('the production bridge forwards messages again after XSOverlay replaces its
   const fixture = `
     export const ApiObject = { sender: 'systemui_keyboard' }
     export const Client = { Socket: null }
+    export function ReleaseKeyboardInputFocus() {}
     export function Send(command, json) {
       const envelope = JSON.parse(json)
       if (envelope.kind === 'ready' && !window.__xsoKeyboardIme) {
@@ -124,4 +125,87 @@ test('the production bridge forwards messages again after XSOverlay replaces its
     bridge: ready.bridge,
     body: { id: '4', result: 'observed' },
   })
+})
+
+test('clearing the composer releases the native keyboard owner before acknowledging the clear', async ({ page, request }) => {
+  test.skip(!(await request.get('/apps/Shared/js/api.js')).ok(), 'Requires the installed XSOverlay API module.')
+  await page.route('**/focus-release-test.html', route => route.fulfill({
+    contentType: 'text/html',
+    body: `<input id="keyboard-voice-input"><button id="other">Other</button>
+      <script type="module">
+        import * as Api from '/apps/Shared/js/api.js'
+        window.messages = []
+        class TestSocket extends EventTarget {
+          static OPEN = 1
+          readyState = 0
+          constructor() {
+            super()
+            queueMicrotask(() => {
+              this.readyState = TestSocket.OPEN
+              this.dispatchEvent(new Event('open'))
+            })
+          }
+          send(message) { window.messages.push(message) }
+        }
+        window.WebSocket = TestSocket
+        window.addEventListener('test-server-message', ({ detail }) => {
+          Api.Client.Socket.dispatchEvent(new MessageEvent('message', {
+            data: JSON.stringify({ sender: 'xsoverlay', command: detail.command, jsonData: JSON.stringify(detail.data) }),
+          }))
+        })
+        const composer = document.getElementById('keyboard-voice-input')
+        composer.addEventListener('focus', () => Api.RequestKeyboardInputFocus(composer))
+        Api.Connect('keyboard')
+        await import('/xso-keyboard-ime/keyboard-ime.js')
+      </script>`,
+  }))
+  await page.goto('/focus-release-test.html')
+  interface Command { command: string; jsonData?: string }
+  const commands = () => page.evaluate((): Command[] => window.messages.map(line => JSON.parse(line)))
+  const pluginMessages = async () => (await commands())
+    .filter(message => message.command === 'XSOverlayKeyboardImePage')
+    .map(message => JSON.parse(message.jsonData!))
+  await expect.poll(async () => (await pluginMessages()).some(message => message.kind === 'ready')).toBe(true)
+  const ready = (await pluginMessages()).find(message => message.kind === 'ready')
+  const tellPage = (command: string, data: unknown) => page.evaluate(({ command, data }) => {
+    window.dispatchEvent(new CustomEvent('test-server-message', { detail: { command, data } }))
+  }, { command, data })
+  const pluginOperation = (kind: string, body: unknown) => tellPage('XSOverlayKeyboardImeOperation', { bridge: ready.bridge, kind, body })
+  const focus = (kind: string, revision: number, request = 0) => pluginOperation('focus', { document: 'composer-document', kind, revision, request })
+
+  await tellPage('UpdateOverlayIDs', { [page.url()]: '42' })
+  await pluginOperation('bind', { document: 'composer-document', generation: 1 })
+  await focus('clear', 1)
+  await focus('open', 1)
+  await page.locator('#keyboard-voice-input').click()
+  const requestOwner = (await commands()).find(message => message.command === 'RequestKeyboardInputFocus')
+  expect(requestOwner).toBeDefined()
+  const { focusId } = JSON.parse(requestOwner!.jsonData!)
+  await tellPage('KeyboardInputFocusGranted', { focusId })
+  await focus('held', 1, 1)
+
+  await page.locator('#other').focus()
+  await expect.poll(async () => (await pluginMessages()).some(message => message.body?.kind === 'cancel-focus')).toBe(true)
+  expect((await commands()).some(message => message.command === 'ReleaseKeyboardInputFocus')).toBe(false)
+  await focus('clear', 2)
+  await focus('clear', 2)
+  const sent = await commands()
+  const releases = sent.filter(message => message.command === 'ReleaseKeyboardInputFocus')
+  expect(releases.map(message => JSON.parse(message.jsonData!))).toEqual([{ focusId }])
+  const cleared = sent.findIndex(message => {
+    if (message.command !== 'XSOverlayKeyboardImePage') return false
+    const envelope = JSON.parse(message.jsonData!)
+    return envelope.body?.kind === 'cleared' && envelope.body.revision === 2
+  })
+  expect(cleared).toBeGreaterThan(sent.findIndex(message => message.command === 'ReleaseKeyboardInputFocus'))
+  await expect(page.locator('#other')).toBeFocused()
+
+  await focus('open', 2)
+  const composer = page.locator('#keyboard-voice-input')
+  await composer.click()
+  const owners = (await commands()).filter(message => message.command === 'RequestKeyboardInputFocus')
+  expect(owners).toHaveLength(2)
+  expect(JSON.parse(owners[1]!.jsonData!).focusId).not.toBe(focusId)
+  await tellPage('KeyboardInputFocusReleased', { focusId })
+  await expect(composer).toBeFocused()
 })
