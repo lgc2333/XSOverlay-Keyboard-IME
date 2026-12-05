@@ -51,9 +51,13 @@ VRChat 里的中文输入，试过的两个方案都不够用。
 ### 系统 / 软件版本
 
 - Windows 10 或 Windows 11，64 位。具体版本见 [.NET 10 支持列表](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)。
-- 适用于 XSOverlay Beta 724，其他版本未经验证。  
-  如果你使用的是正式版，在 Steam 库中右键点击 XSOverlay，打开 **属性… → 游戏版本及测试版**，选择 `beta` 分支，等待 Steam 更新完成。
-- 适配 XSOverlay Exodus 的 BepInEx 6 分支 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。（快速安装的压缩包已包含它）
+- 适用于下列版本的 XSOverlay，其他版本可能可以使用但未经验证。
+  - 最新 v1.x 版本适用于测试版 Beta 724。  
+    其使用适配 XSOverlay Exodus 的 BepInEx 6 分支 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。（快速安装的压缩包已包含它）
+  - 测试版 Beta 695 ~ Beta 702 与**正式版** Build 702 请使用 [v0.1.2](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/tag/v0.1.2)。此历史版本将不会被维护。  
+    **注意其安装方式与最新版不同！** 请按该版本的发布说明安装。  
+    此版本实测时使用 BepInEx 5.4.23.6 x64 版本，其他版本大概率可用但未经验证。（快速安装的压缩包已包含它）
+  - 注：如果你想从正式版切换到 Beta 测试版，在 Steam 库中右键点击 XSOverlay，打开 **属性… → 游戏版本及测试版**，选择 `beta` 分支，等待 Steam 更新完成。
 - 本插件对键盘页做了一些侵入性修改，与其他插件的兼容性未经验证。
 
 ### 输入法

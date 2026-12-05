@@ -54,9 +54,13 @@ I cannot claim this is the best VR IME solution. With good tools already availab
 ### System and software versions
 
 - Windows 10 or Windows 11, 64-bit. See the [.NET 10 supported versions](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md).
-- Targets XSOverlay Beta 724. Other versions are untested.  
-  To switch to Beta, right-click XSOverlay in your Steam Library. Open **Properties → Game Versions & Betas**. Select `beta`. Wait for Steam to finish the update.
-- [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay), the BepInEx 6 fork for XSOverlay Exodus. The quick install archive includes it.
+- The plugin supports the XSOverlay versions below. Other versions may work, but we have not tested them.
+  - The latest v1.x releases support XSOverlay Beta 724.  
+    They use [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay), the BepInEx 6 fork for XSOverlay Exodus. The quick install archive includes it.
+  - For XSOverlay Beta 695 through Beta 702 or **stable** Build 702, use [v0.1.2](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/tag/v0.1.2). We will no longer maintain this release.  
+    **This release uses a different installation procedure from v1.x.** Follow the instructions in its release notes.  
+    We tested this release with BepInEx 5.4.23.6 x64. Other BepInEx versions will likely work, but we have not tested them. The quick install archive includes BepInEx 5.4.23.6 x64.
+  - To switch from the stable release to Beta, right-click XSOverlay in your Steam Library. Open **Properties → Game Versions & Betas**. Select the `beta` branch. Wait for Steam to finish the update.
 - This plugin makes invasive changes to the keyboard page. Compatibility with other plugins is untested.
 
 ### IME

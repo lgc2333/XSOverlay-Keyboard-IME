@@ -54,9 +54,13 @@ AI エージェントと最後の難しい不具合を直す中で、システ�
 ### システム / ソフトウェアのバージョン
 
 - Windows 10 または Windows 11、64 ビット。対応バージョンは [.NET 10 の対応 OS 一覧](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)を参照してください。
-- XSOverlay Beta 724 に対応します。ほかのバージョンは未検証です。  
-  正式版から切り替えるには、Steam ライブラリで XSOverlay を右クリックします。**プロパティ → ゲームバージョンとベータ**を開き、`beta` を選択します。Steam のアップデートが完了するまで待ちます。
-- XSOverlay Exodus に対応した BepInEx 6 のフォーク、[BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。クイックインストールのアーカイブに含まれています。
+- 以下の XSOverlay バージョンに対応します。ほかのバージョンでも動作する可能性はありますが、未検証です。
+  - 最新の v1.x は、テスト版の XSOverlay Beta 724 に対応します。  
+    XSOverlay Exodus に対応した BepInEx 6 のフォーク、[BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay) を使用します。クイックインストールのアーカイブに含まれています。
+  - テスト版の Beta 695 ～ Beta 702 と**正式版**の Build 702 では、[v0.1.2](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/tag/v0.1.2) を使用します。この旧バージョンのメンテナンスは行いません。  
+    **インストール方法が最新版と異なります。** このバージョンのリリースノートに従ってインストールします。  
+    このバージョンは BepInEx 5.4.23.6 x64 で動作を確認しました。ほかのバージョンも動作する可能性は高いですが、未検証です。クイックインストールのアーカイブには BepInEx 5.4.23.6 x64 が含まれています。
+  - 正式版から Beta テスト版に切り替えるには、Steam ライブラリで XSOverlay を右クリックします。**プロパティ → ゲームバージョンとベータ**を開き、`beta` ブランチを選択します。Steam のアップデートが完了するまで待ちます。
 - このプラグインはキーボードページに侵襲的な変更を加えます。他のプラグインとの互換性は未検証です。
 
 ### IME
