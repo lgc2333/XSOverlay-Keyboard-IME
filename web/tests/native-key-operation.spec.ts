@@ -1,81 +1,165 @@
-import { expect, test } from './browser-test'
+import { expect, installTestKeyboardIme, test } from './browser-test'
+
+test('a Return relayed by the IME goes to native submit without asking the IME again', async ({
+  page,
+}) => {
+  await page.goto('/')
+  const input = page.locator('#keyboard-voice-input')
+  await input.fill('draft')
+  await page.evaluate(() =>
+    window.__xsoKeyboardIme!.armNativeKey('return', 0x0d, false),
+  )
+  await input.press('Enter')
+  await expect
+    .poll(() =>
+      page.evaluate(
+        () => window.messages.filter((message) => message === 'native-submit').length,
+      ),
+    )
+    .toBe(1)
+  expect(
+    await page.evaluate(() =>
+      window.messages.some((message) => message.startsWith('return-request ')),
+    ),
+  ).toBe(false)
+})
 
 test.beforeEach(async ({ page }) => {
   await page.setContent('<input id="keyboard-voice-input">')
   await page.evaluate(() => {
     window.messages = []
-    window.vuplex = { postMessage: message => window.messages.push(message) }
   })
-  await page.addScriptTag({ path: 'dist/keyboard-ime.js' })
+  await installTestKeyboardIme(page)
 })
 
-test('native edit ack follows default action, including a no-op edge', async ({ page }) => {
+test('native edit ack follows default action, including a no-op edge', async ({
+  page,
+}) => {
   await page.locator('input').fill('ab')
-  await page.evaluate(() => window.__xsoKeyboardIme!.armNativeKey('1', 'Backspace', false))
+  await page.evaluate(() =>
+    window.__xsoKeyboardIme!.armNativeKey('1', 0x08, false),
+  )
   await page.keyboard.down('Backspace')
-  await expect.poll(() => page.evaluate(() => window.messages)).toContain('xso-keyboard-ime native 1 ok')
+  await expect
+    .poll(() => page.evaluate(() => window.messages))
+    .toContain('xso-keyboard-ime native 1 ok')
   await expect(page.locator('input')).toHaveValue('a')
-  await page.evaluate(() => window.__xsoKeyboardIme!.armNativeKey('2', 'Backspace', true))
+  await page.evaluate(() =>
+    window.__xsoKeyboardIme!.armNativeKey('2', 0x08, true),
+  )
   await page.keyboard.up('Backspace')
-  await expect.poll(() => page.evaluate(() => window.messages)).toContain('xso-keyboard-ime native 2 ok')
+  await expect
+    .poll(() => page.evaluate(() => window.messages))
+    .toContain('xso-keyboard-ime native 2 ok')
   await page.locator('input').fill('')
-  await page.evaluate(() => window.__xsoKeyboardIme!.armNativeKey('3', 'ArrowLeft', false))
+  await page.evaluate(() =>
+    window.__xsoKeyboardIme!.armNativeKey('3', 0x25, false),
+  )
   await page.keyboard.down('ArrowLeft')
-  await expect.poll(() => page.evaluate(() => window.messages)).toContain('xso-keyboard-ime native 3 ok')
+  await expect
+    .poll(() => page.evaluate(() => window.messages))
+    .toContain('xso-keyboard-ime native 3 ok')
   await page.keyboard.up('ArrowLeft')
 })
 
-test('a submission without a trusted native event fails once and releases pending state', async ({ page }) => {
+test('a submission without a trusted native event fails once and releases pending state', async ({
+  page,
+}) => {
   await page.evaluate(() => {
     const api = window.__xsoKeyboardIme!
-    api.armNativeKey('1', 'Backspace', false)
+    api.armNativeKey('1', 0x08, false)
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Backspace' }))
     api.finishNativeKey('1')
     api.finishNativeKey('1')
   })
-  await expect.poll(() => page.evaluate(() => window.messages.filter(value => value.includes('native 1')))).toEqual(['xso-keyboard-ime native 1 failed'])
-  expect(await page.evaluate(() => window.__xsoKeyboardIme!.armNativeKey('2', 'ArrowLeft', false))).toBe('armed')
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.messages.filter((value) => value.includes('native 1')),
+      ),
+    )
+    .toEqual(['xso-keyboard-ime native 1 failed'])
+  expect(
+    await page.evaluate(() =>
+      window.__xsoKeyboardIme!.armNativeKey('2', 0x25, false),
+    ),
+  ).toBe('armed')
   await page.evaluate(() => window.__xsoKeyboardIme!.cancelNativeKey())
-  await expect.poll(() => page.evaluate(() => window.messages)).toContain('xso-keyboard-ime native 2 failed')
+  await expect
+    .poll(() => page.evaluate(() => window.messages))
+    .toContain('xso-keyboard-ime native 2 failed')
 })
 
-test('shifted punctuation and native select-all, deletion and undo keep their defaults', async ({ page }) => {
+test('shifted punctuation and native select-all, deletion and undo keep their defaults', async ({
+  page,
+}) => {
   let sequence = 10
-  const edge = async (key: string, up = false, browserKey = key): Promise<void> => {
+  const edge = async (key: number, browserKey: string, up = false): Promise<void> => {
     const token = String(++sequence)
-    await page.evaluate(({ token, key, up }) => window.__xsoKeyboardIme!.armNativeKey(token, key, up), { token, key, up })
+    await page.evaluate(
+      ({ token, key, up }) => window.__xsoKeyboardIme!.armNativeKey(token, key, up),
+      { token, key, up },
+    )
     if (up) await page.keyboard.up(browserKey)
     else await page.keyboard.down(browserKey)
-    await expect.poll(() => page.evaluate(() => window.messages)).toContain(`xso-keyboard-ime native ${token} ok`)
+    await expect
+      .poll(() => page.evaluate(() => window.messages))
+      .toContain(`xso-keyboard-ime native ${token} ok`)
   }
   await page.locator('input').focus()
-  await edge('Shift')
-  await edge('1', false, '!')
-  await edge('1', true, '!')
-  await edge('Shift', true)
+  await edge(0x10, 'Shift')
+  await edge(0x31, '!')
+  await edge(0x31, '!', true)
+  await edge(0x10, 'Shift', true)
   await expect(page.locator('input')).toHaveValue('!')
   await page.locator('input').fill('native document')
-  await edge('Control')
-  await edge('a')
-  await edge('a', true)
-  await edge('Control', true)
-  expect(await page.locator('input').evaluate((element: HTMLInputElement) => [element.selectionStart, element.selectionEnd])).toEqual([0, 15])
-  await edge('Backspace')
-  await edge('Backspace', true)
+  await edge(0x11, 'Control')
+  await edge(0x41, 'a')
+  await edge(0x41, 'a', true)
+  await edge(0x11, 'Control', true)
+  expect(
+    await page
+      .locator('input')
+      .evaluate((element: HTMLInputElement) => [
+        element.selectionStart,
+        element.selectionEnd,
+      ]),
+  ).toEqual([0, 15])
+  await edge(0x08, 'Backspace')
+  await edge(0x08, 'Backspace', true)
   await expect(page.locator('input')).toHaveValue('')
-  await edge('Control')
-  await edge('z')
-  await edge('z', true)
-  await edge('Control', true)
+  await edge(0x11, 'Control')
+  await edge(0x5a, 'z')
+  await edge(0x5a, 'z', true)
+  await edge(0x11, 'Control', true)
   await expect(page.locator('input')).toHaveValue('native document')
 })
 
-test('view blur cancels an armed native edge and does not poison the next operation', async ({ page }) => {
+test('a layout-specific Shift+2 result acknowledges the Windows virtual key', async ({ page }) => {
+  await page.locator('input').focus()
+  await page.evaluate(() => window.__xsoKeyboardIme!.armNativeKey('layout', 0x32, false))
+  const cdp = await page.context().newCDPSession(page)
+  await cdp.send('Input.dispatchKeyEvent', {
+    type: 'keyDown', modifiers: 8, code: 'Digit2', key: '"', text: '"', windowsVirtualKeyCode: 0x32,
+  })
+  await expect.poll(() => page.evaluate(() => window.messages)).toContain('xso-keyboard-ime native layout ok')
+  await expect(page.locator('input')).toHaveValue('"')
+})
+
+test('view blur cancels an armed native edge and does not poison the next operation', async ({
+  page,
+}) => {
   await page.evaluate(() => {
-    window.__xsoKeyboardIme!.armNativeKey('old', 'Backspace', false)
+    window.__xsoKeyboardIme!.armNativeKey('old', 0x08, false)
     window.dispatchEvent(new Event('blur'))
   })
-  await expect.poll(() => page.evaluate(() => window.messages)).toContain('xso-keyboard-ime native old failed')
-  expect(await page.evaluate(() => window.__xsoKeyboardIme!.armNativeKey('new', 'ArrowLeft', false))).toBe('armed')
+  await expect
+    .poll(() => page.evaluate(() => window.messages))
+    .toContain('xso-keyboard-ime native old failed')
+  expect(
+    await page.evaluate(() =>
+      window.__xsoKeyboardIme!.armNativeKey('new', 0x25, false),
+    ),
+  ).toBe('armed')
   await page.evaluate(() => window.__xsoKeyboardIme!.cancelNativeKey())
 })

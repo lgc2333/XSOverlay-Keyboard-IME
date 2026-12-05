@@ -95,7 +95,7 @@ test('a result replaces the current native selection while newer preedit remains
   await expect(page.locator('#keyboard-ime-preedit')).toBeVisible()
   await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), { ...composing, preedit: 'hao' })
   await expect(page.locator('#keyboard-ime-preedit')).toHaveText('hao')
-  expect(await page.evaluate(() => window.messages)).not.toContain('xso-keyboard-ime cancel')
+  expect(await page.evaluate(() => window.messages)).not.toContain('cancel-composition')
 })
 
 test('blur clears immediately and drops results without replay after refocus', async ({ page }) => {
@@ -129,7 +129,7 @@ test('external caret movement cancels without restoring an old selection', async
   await page.keyboard.press('ArrowLeft')
   await expect(page.locator('#keyboard-ime-preedit')).toBeHidden()
   expect(await page.locator('#keyboard-voice-input').evaluate(input => input.selectionStart)).toBe(5)
-  expect(await page.evaluate(() => window.messages)).toContain('xso-keyboard-ime cancel')
+  expect(await page.evaluate(() => window.messages)).toContain('cancel-composition')
 })
 
 test('preedit updates preserve undo through repeated native commits', async ({ page }) => {

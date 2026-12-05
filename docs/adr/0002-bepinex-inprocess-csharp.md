@@ -1,5 +1,6 @@
 ---
-status: accepted
+status: superseded
+superseded_by: ['0064']
 ---
 
 # 以 BepInEx 插件注入进程内，并使用 C# 实现

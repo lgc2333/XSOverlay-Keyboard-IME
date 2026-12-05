@@ -4,20 +4,28 @@ import { join } from 'node:path'
 import process from 'node:process'
 import { build } from 'esbuild'
 
-const nativeModuleRoot = join(
+const applications = join(
   process.env.XSOVERLAY_GAME_DIR ?? 'D:/SteamLibrary/steamapps/common/XSOverlay_Beta',
-  'XSOverlay_Data/StreamingAssets/Plugins/Applications/UserInterface/Default/Keyboard/js',
+  'SharedAssets/Plugins/Applications',
 )
 const nativeModules = new Map(
-  ['keyboard-input.js', 'keyboard-audio.js', 'keyboard-speech-composer.js', 'keyboard-speech-view.js', 'keyboard-speech-utils.js', 'keyboard-state.js'].map(name => [
-    `/apps/UserInterface/Default/Keyboard/js/${name}`,
-    join(nativeModuleRoot, name),
-  ]),
+  [
+    ...[
+      'keyboard-input.js',
+      'keyboard-audio.js',
+      'keyboard-speech-composer.js',
+      'keyboard-speech-view.js',
+      'keyboard-speech-utils.js',
+      'keyboard-state.js',
+    ].map((name) => `UserInterface/Default/Keyboard/js/${name}`),
+    'UserInterface/Default/Shared/js/localization.js',
+    'Shared/js/api.js',
+  ].map((path) => [`/apps/${path}`, join(applications, path)]),
 )
 
 async function start() {
   const bundle = await build({
-    entryPoints: ['src/index.ts'],
+    entryPoints: ['tests/keyboard-ime-fixture.ts'],
     bundle: true,
     write: false,
     format: 'iife',
@@ -27,18 +35,32 @@ async function start() {
 
   createServer((request, response) => {
     if (request.url === '/native-keyboard-available') {
-      response.writeHead(200, { 'Content-Type': 'application/json' })
-        .end(JSON.stringify([...nativeModules.values()].every(file => existsSync(file))))
+      response
+        .writeHead(200, { 'Content-Type': 'application/json' })
+        .end(
+          JSON.stringify([...nativeModules.values()].every((file) => existsSync(file))),
+        )
       return
     }
     const nativeModule = nativeModules.get(request.url)
     if (nativeModule != null) {
-      if (!existsSync(nativeModule)) { response.writeHead(404).end(); return }
-      response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(readFileSync(nativeModule))
+      if (!existsSync(nativeModule)) {
+        response.writeHead(404).end()
+        return
+      }
+      response
+        .writeHead(200, { 'Content-Type': 'text/javascript' })
+        .end(readFileSync(nativeModule))
       return
     }
     if (request.url === '/plugin.js') {
       response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(script)
+      return
+    }
+    if (request.url === '/xso-keyboard-ime/keyboard-ime.js') {
+      response
+        .writeHead(200, { 'Content-Type': 'text/javascript' })
+        .end(readFileSync('dist/keyboard-ime.js'))
       return
     }
     if (request.url === '/favicon.ico') {
@@ -66,10 +88,6 @@ body { margin: 10px; }
 <div class="row" id="bottom"><button id="key-LCONTROL" class="key dark" style="width:96px;height:64px;margin:2px">Ctrl</button><button id="key-LALT" class="key dark" style="width:80px;height:64px;margin:2px">Alt</button><button id="key-SPACE" class="key" style="width:320px;height:64px;margin:2px;transition:all 150ms">Space</button><button id="key-RCONTROL" class="key dark" style="width:96px;height:64px;margin:2px">Ctrl</button><button id="key-RETURN" class="key" style="width:64px;height:64px;margin:2px">Return</button></div></div><div id="keyboard-background"></div></div>
 <script>
 window.messages = [];
-window.vuplex = { postMessage: message => {
-  window.messages.push(message);
-  if (message === 'xso-keyboard-ime ready') window.__xsoKeyboardIme.setKeyboardFormat('ANSI');
-} };
 document.getElementById('keyboard-voice-send').addEventListener('click', () => { document.getElementById('keyboard-voice-input').blur(); window.messages.push('native-submit'); });
 document.getElementById('key-RETURN').addEventListener('pointerdown', () => document.getElementById('keyboard-voice-send').click());
 document.getElementById('key-RETURN').addEventListener('touchstart', () => document.getElementById('keyboard-voice-send').click());

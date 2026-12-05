@@ -53,10 +53,10 @@ VRChat 裡的中文輸入，試過的兩個方案都不夠用。
 
 ### 系統 / 軟體版本
 
-- Windows 10 或以上版本，64 位元。
-- 已驗證與 XSOverlay Beta 695 ~ Beta 702 相容，其他版本未經驗證。  
+- Windows 10 或 Windows 11，64 位元。具體版本見 [.NET 10 支援清單](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)。
+- 適用於 XSOverlay Beta 724，其他版本未經驗證。  
   如果你使用的是正式版，在 Steam 收藏庫中按滑鼠右鍵點選 XSOverlay，開啟 **內容… → 遊戲版本與測試版**，選擇 `beta` 分支，等待 Steam 更新完成。
-- BepInEx 5.4.23.6，x64 版本，其他版本未經驗證。（快速安裝的壓縮檔已包含它）
+- 適配 XSOverlay Exodus 的 BepInEx 6 分支 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。（快速安裝的壓縮檔已包含它）
 - 本插件對鍵盤頁做了一些侵入性修改，與其他插件的相容性尚未驗證。
 
 ### 輸入法
@@ -69,26 +69,29 @@ VRChat 裡的中文輸入，試過的兩個方案都不夠用。
 
 ### A. 快速安裝（連同插件載入器一起安裝）
 
-1. 從 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下載 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`。
+1. 從 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下載適用於 Beta 724 的 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`。
 2. 結束 XSOverlay。
 3. 在 Steam 收藏庫中按滑鼠右鍵點選 XSOverlay，選擇「管理」→「瀏覽本機檔案」。
-4. 把壓縮檔裡的全部檔案解壓縮進這個資料夾，詢問是否覆寫時選擇覆寫。
+4. 備份將被覆寫的檔案。
+5. 把壓縮檔裡的全部檔案解壓縮進這個資料夾。
+6. 詢問是否覆寫時選擇覆寫。
+7. 啟動 XSOverlay 即可開始使用。
+
+這個壓縮檔裡是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 執行階段元件。之前裝過 BepInEx-XSOverlay 的話，解壓縮時會覆寫它的同名檔案。
+
+### B. 手動安裝（如果你安裝過 BepInEx-XSOverlay）
+
+1. 確認已安裝適用於 Beta 724 的 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。
+2. 從 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下載適用於 Beta 724 的 `XSOverlayKeyboardIme-<版本>.zip`。
+3. 結束 XSOverlay。
+4. 把插件包解壓縮進 `Modules\ApplicationCore\`，或把解壓縮出的插件資料夾複製到 `Modules\ApplicationCore\BepInEx\plugins\`。
 5. 啟動 XSOverlay 即可開始使用。
-
-這個壓縮檔裡是插件加 BepInEx 5.4.23.6 x64。之前裝過 BepInEx 的話，第 4 步會覆寫它的同名檔案，`BepInEx.cfg` 與各插件的設定不受影響。
-
-### B. 手動安裝（如果你安裝過 BepInEx）
-
-1. 從 [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) 下載 BepInEx 5.4.23.6 x64，解壓縮進 XSOverlay 資料夾。
-2. 從 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下載 `XSOverlayKeyboardIme-<版本>.zip`。
-3. 把它解壓縮進 XSOverlay 資料夾，或解壓縮後把 `BepInEx\plugins\XSOverlayKeyboardIme\` 整個複製過去。
-4. 啟動 XSOverlay 即可開始使用。
 
 ### 裝好之後
 
-插件檔案在 `BepInEx\plugins\XSOverlayKeyboardIme\`。日誌在 `BepInEx\LogOutput.log`，本插件寫入的行以 `[ime]` 開頭。
+插件檔案在 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`。日誌在 `Modules\ApplicationCore\BepInEx\LogOutput.log`，本插件寫入的行以 `[ime]` 開頭。
 
-要解除安裝，刪除 `BepInEx\plugins\XSOverlayKeyboardIme\` 資料夾。BepInEx 自己的檔案（`BepInEx\` 資料夾、`winhttp.dll`、`doorstop_config.ini`、`.doorstop_version`）只有在沒有其他插件使用它們時才刪除。
+要解除安裝插件，先結束 XSOverlay。刪除 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` 資料夾。若沒有其他插件使用載入器，可以依[載入器的還原說明](https://github.com/lgc2333/BepInEx-XSOverlay#install)移除載入器。
 
 ## 設計取捨
 
@@ -167,7 +170,7 @@ VR 鍵盤使用系統輸入法，下拉框列出所有語言中已啟用的輸�
 
 ## 建置
 
-需要 .NET SDK 10 或更高版本、CMake，以及 Visual Studio 的 C++ 建置工具。
+需要 .NET SDK 10 或以上版本、PowerShell 7、Node.js、pnpm、CMake，以及 Visual Studio 的 C++ 建置工具。
 
 先取得上游原始碼，再編譯原生函式庫：
 
@@ -176,13 +179,28 @@ git submodule update --init
 pwsh native/build.ps1
 ```
 
+接著建置鍵盤頁指令碼。
+
+```powershell
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web build
+```
+
+建置 BepInEx-XSOverlay。
+
+```powershell
+dotnet build loader/BepInEx/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
+  -p:XSOverlayCoreCLR=true -p:GeneratePackageOnBuild=false `
+  "-p:BuildDir=$PWD/loader/BepInEx/bin"
+```
+
 然後編譯插件：
 
 ```powershell
 dotnet build -c Release
 ```
 
-把插件與原生函式庫一起安裝進 XSOverlay：
+把插件與原生函式庫一起安裝進已安裝 BepInEx-XSOverlay 的 XSOverlay。先結束 XSOverlay。
 
 ```powershell
 dotnet build -c Release -p:DeployToGame=true
@@ -201,6 +219,8 @@ pwsh scripts/pack.ps1
 ```
 
 它在 `dist/` 寫出 `XSOverlayKeyboardIme-<版本>.zip`（只有插件）與 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`（插件加 BepInEx）。腳本用 csproj 裡的 `GameDir`，要換路徑就傳 `-GameDir`。
+
+預設從子模組建置獨立載入器套件，以乾淨的 Beta 724 安裝為輸入。用 `-RuntimeArchive` 可以提供本機 .NET 執行階段 ZIP。已有載入器套件時，用 `-LoaderArchive` 指定 ZIP，用 `-LoaderSha256` 驗證它。
 
 ## 致謝
 

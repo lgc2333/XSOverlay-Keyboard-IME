@@ -6,7 +6,7 @@ interface NativeKeyboardAudio {
     getConfiguration: () => { soundPacks: string[] }
   }) => {
     update: () => void
-    play: (key: { audio: string }) => void
+    play: (key: { audio: string }, point?: { x: number; y: number }) => void
     dispose: () => void
   }
 }
@@ -15,11 +15,15 @@ export interface ReturnSound {
   soundPack: string | null
   audio: string
   enabled: boolean
+  point?: { x: number; y: number }
 }
 
 /** Uses the native audio module instead of approximating its sound-pack settings. */
 export function createReturnFeedback(): {
-  forPress: (key: HTMLElement, hapticTarget: string) => () => void
+  forPress: (
+    key: HTMLElement,
+    point: { clientX: number; clientY: number },
+  ) => () => void
   sound: (view: ReturnSound) => void
 } {
   let current: ReturnSound = { soundPack: null, audio: 'mute', enabled: false }
@@ -44,7 +48,7 @@ export function createReturnFeedback(): {
       }),
     })
     audio.update()
-    audio.play({ audio: view.audio })
+    audio.play({ audio: view.audio }, view.point)
   }
 
   window.addEventListener('pagehide', () => {
@@ -52,11 +56,13 @@ export function createReturnFeedback(): {
     audio?.dispose()
   })
   return {
-    forPress: (key, hapticTarget) => {
+    forPress: (key, point) => {
       const numpad = key.closest('#keyboard-numpad') != null
+      const x = point.clientX / innerWidth
+      const y = point.clientY / innerHeight
       return () => {
         try {
-          requestReturnFeedback(numpad, hapticTarget)
+          requestReturnFeedback(numpad, x, y)
         } catch (error) {
           console.warn('[xso-ime] Return feedback failed', error)
         }

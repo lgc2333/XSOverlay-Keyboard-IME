@@ -1,15 +1,17 @@
 import { findComposer, hasComposerFocus } from './composer-focus'
 import { reportChatbox } from './native-bridge'
-import { createChatboxOverflow } from './chatbox-overflow'
 
 /** Observe native toolbar updates too: speech and clear do not emit input events. */
-export function observeChatbox(readText: () => string) {
+export function observeChatbox(
+  readText: () => string,
+  showOverflow: (active: boolean) => void,
+  showSubmitFailure: (active: boolean, reason?: string | null) => void,
+) {
   let previous = ''
   let scheduled = false
   let revision = 0
   let completed = false
   let switching = false
-  const showOverflow = createChatboxOverflow()
 
   function sync(): void {
     scheduled = false
@@ -62,13 +64,18 @@ export function observeChatbox(readText: () => string) {
       switching = false
       refresh()
     },
-    refresh: (nextRevision?: number, success = false) => {
+    refresh: (nextRevision?: number, success = false, error?: string | null) => {
       if (nextRevision != null) {
         if (nextRevision < revision) return
         revision = nextRevision
         previous = ''
         // Success precedes native blur. A fresh snapshot must not reopen this edit.
-        if (success) completed = true
+        if (success) {
+          completed = true
+          showSubmitFailure(false)
+        } else if (error != null) {
+          showSubmitFailure(true, error)
+        }
       }
       refresh()
     },

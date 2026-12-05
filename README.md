@@ -50,10 +50,10 @@ VRChat 里的中文输入，试过的两个方案都不够用。
 
 ### 系统 / 软件版本
 
-- Windows 10 或更高版本，64 位。
-- 已验证兼容 XSOverlay Beta 695 ~ Beta 702，其他版本未经验证。  
+- Windows 10 或 Windows 11，64 位。具体版本见 [.NET 10 支持列表](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)。
+- 适用于 XSOverlay Beta 724，其他版本未经验证。  
   如果你使用的是正式版，在 Steam 库中右键点击 XSOverlay，打开 **属性… → 游戏版本及测试版**，选择 `beta` 分支，等待 Steam 更新完成。
-- BepInEx 5.4.23.6，x64 版本，其他版本未经验证。（快速安装的压缩包已包含它）
+- 适配 XSOverlay Exodus 的 BepInEx 6 分支 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。（快速安装的压缩包已包含它）
 - 本插件对键盘页做了一些侵入性修改，与其他插件的兼容性未经验证。
 
 ### 输入法
@@ -66,26 +66,29 @@ VRChat 里的中文输入，试过的两个方案都不够用。
 
 ### A. 快速安装（直接连带插件加载器一同安装）
 
-1. 从 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下载 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`。
+1. 从 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下载适用于 Beta 724 的 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`。
 2. 退出 XSOverlay。
 3. 在 Steam 库中右键 XSOverlay，选择「管理」→「浏览本地文件」。
-4. 把压缩包里的全部文件解压进这个文件夹，询问覆盖时选择覆盖。
+4. 备份将被覆盖的文件。
+5. 把压缩包里的全部文件解压进这个文件夹。
+6. 询问覆盖时选择覆盖。
+7. 启动 XSOverlay 即可开始使用。
+
+这个压缩包里是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 运行时组件。之前装过 BepInEx-XSOverlay 的话，解压时会覆盖它的同名文件。
+
+### B. 手动安装（如果你安装过 BepInEx-XSOverlay）
+
+1. 确认已安装适用于 Beta 724 的 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。
+2. 从 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下载适用于 Beta 724 的 `XSOverlayKeyboardIme-<版本>.zip`。
+3. 退出 XSOverlay。
+4. 把插件包解压进 `Modules\ApplicationCore\`，或把解压出的插件文件夹复制到 `Modules\ApplicationCore\BepInEx\plugins\`。
 5. 启动 XSOverlay 即可开始使用。
-
-这个压缩包里是插件加 BepInEx 5.4.23.6 x64。之前装过 BepInEx 的话，第 4 步会覆盖它的同名文件，`BepInEx.cfg` 与各插件的配置不受影响。
-
-### B. 手动安装（如果你安装过 BepInEx）
-
-1. 从 [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) 下载 BepInEx 5.4.23.6 x64，解压进 XSOverlay 文件夹。
-2. 从 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下载 `XSOverlayKeyboardIme-<版本>.zip`。
-3. 把它解压进 XSOverlay 文件夹，或解压后把 `BepInEx\plugins\XSOverlayKeyboardIme\` 整个复制过去。
-4. 启动 XSOverlay 即可开始使用。
 
 ### 装好之后
 
-插件文件在 `BepInEx\plugins\XSOverlayKeyboardIme\`。日志在 `BepInEx\LogOutput.log`，本插件写入的行以 `[ime]` 开头。
+插件文件在 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`。日志在 `Modules\ApplicationCore\BepInEx\LogOutput.log`，本插件写入的行以 `[ime]` 开头。
 
-要卸载，删除 `BepInEx\plugins\XSOverlayKeyboardIme\` 文件夹。BepInEx 自己的文件（`BepInEx\` 文件夹、`winhttp.dll`、`doorstop_config.ini`、`.doorstop_version`）只有在没有其他插件使用它们时才删除。
+要卸载插件，先退出 XSOverlay。删除 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` 文件夹。若没有其他插件使用加载器，可以按[加载器的恢复说明](https://github.com/lgc2333/BepInEx-XSOverlay#install)移除加载器。
 
 ## 设计取舍
 
@@ -164,7 +167,7 @@ VR 键盘使用系统输入法，下拉框列出所有语言中已启用的输�
 
 ## 构建
 
-需要 .NET SDK 10 或更高版本、CMake，以及 Visual Studio 的 C++ 生成工具。
+需要 .NET SDK 10 或更高版本、PowerShell 7、Node.js、pnpm、CMake，以及 Visual Studio 的 C++ 生成工具。
 
 先取上游源码，再编译原生库：
 
@@ -173,13 +176,28 @@ git submodule update --init
 pwsh native/build.ps1
 ```
 
+接着构建键盘页脚本。
+
+```powershell
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web build
+```
+
+构建 BepInEx-XSOverlay。
+
+```powershell
+dotnet build loader/BepInEx/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
+  -p:XSOverlayCoreCLR=true -p:GeneratePackageOnBuild=false `
+  "-p:BuildDir=$PWD/loader/BepInEx/bin"
+```
+
 然后编译插件：
 
 ```powershell
 dotnet build -c Release
 ```
 
-把插件与原生库一起装进 XSOverlay：
+把插件与原生库一起装进已安装 BepInEx-XSOverlay 的 XSOverlay。先退出 XSOverlay。
 
 ```powershell
 dotnet build -c Release -p:DeployToGame=true
@@ -199,10 +217,12 @@ pwsh scripts/pack.ps1
 
 它在 `dist/` 写出 `XSOverlayKeyboardIme-<版本>.zip`（只有插件）与 `XSOverlayKeyboardIme-<版本>+BepInEx.zip`（插件加 BepInEx）。脚本用 csproj 里的 `GameDir`，要换路径就传 `-GameDir`。
 
+默认从子模块构建独立加载器包，以干净的 Beta 724 安装为输入。用 `-RuntimeArchive` 可以提供本地 .NET 运行时 ZIP。已有加载器包时，用 `-LoaderArchive` 指定 ZIP，用 `-LoaderSha256` 校验它。
+
 ## 鸣谢
 
 - [Windmill-City/IngameIME-Common](https://github.com/Windmill-City/IngameIME-Common)，[Windmill-City/IngameIME_Win32](https://github.com/Windmill-City/IngameIME_Win32)：TSF 输入上下文与组字回调。此依赖与本仓库的上层 C 薄壳一起编进 `IngameIME.dll`，整份按 LGPL 2.1 分发，见 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
-- DeepSeek V4.1 Flash & DeepSeek Harness，GPT 6.1 Sol & Codex：本项目全程由大肥鱼妈妈与小龙娘构建。
+- DeepSeek V4.1 Flash & DeepSeek Harness，GPT 6.1 Sol & GPT 6.2 Sol & Codex：本项目全程由大肥鱼妈妈与小龙娘构建。
 
 ## 赞助
 

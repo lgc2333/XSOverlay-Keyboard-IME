@@ -1,145 +1,114 @@
 using System;
 using System.Collections.Generic;
-using Vuplex.WebView;
+using System.Globalization;
+using XSOverlay.Platform;
+using XSOverlayKeyboardIme.Diagnostics;
+using XSOverlayKeyboardIme.Game;
+using XSOverlayKeyboardIme.Input;
+using XSOverlayKeyboardIme.Takeover;
 
-namespace XSOverlayKeyboardIme.Page
+namespace XSOverlayKeyboardIme.Page;
+
+internal sealed class NativeKeyDelivery(Action<string, object> send)
 {
-    /// <summary>Owns native edge recipients and the page completion handshake.</summary>
-    internal sealed class NativeKeyDelivery
+    private readonly Dictionary<int, IInputTarget> _held = new();
+    private long _sequence;
+    private Pending _pending;
+
+    internal void Begin(int key, bool up, Action<bool> completion)
     {
-        private readonly Func<IWebView> _currentPage;
-        private long _nativeOperationId;
-        private Action<bool> _nativeCompleted;
-        private string _nativeToken;
-        private readonly Dictionary<string, IWebView> NativeRecipients = new Dictionary<string, IWebView>();
-
-        internal NativeKeyDelivery(Func<IWebView> currentPage)
+        var target = up ? _held.GetValueOrDefault(key) : KeyboardCapture.FocusedComposer;
+        if (target == null || !NativeKeyRoute.CanRelay(key))
         {
-            _currentPage = currentPage;
+            completion(false);
+            return;
         }
+        Complete(false);
+        var id = (++_sequence).ToString(CultureInfo.InvariantCulture);
+        _pending = new Pending(id, key, up, target, completion);
+        send(
+            "armNativeKey",
+            new
+            {
+                id,
+                key,
+                up,
+            }
+        );
+    }
 
-        internal void Acknowledge(string token, bool success)
+    internal void Armed(string id, bool ready)
+    {
+        if (_pending is not { } edge || edge.Id != id)
+            return;
+        if (!ready || (!edge.Up && edge.Target != KeyboardCapture.FocusedComposer))
         {
-            if (token == _nativeToken)
-                Finish(success);
+            send("cancelNativeKey", null);
+            Complete(false);
+            return;
         }
-
-        internal void ReleaseKeys()
+        try
         {
-            foreach (var held in NativeRecipients)
-            {
-                if (!held.Value.IsDisposed && held.Value is IWithKeyDownAndUp keys)
-                    try
-                    {
-                        keys.KeyUp(held.Key, KeyModifier.None);
-                    }
-                    catch (Exception) { }
-            }
-            NativeRecipients.Clear();
+            if (edge.Up)
+                _held.Remove(edge.Key);
+            else
+                _held[edge.Key] = edge.Target;
+            edge.Target.Key(edge.Up ? KeyAction.Up : KeyAction.RawDown, edge.Key, 0, '\0', Modifiers());
+            send("finishNativeKey", id);
         }
-
-        internal void Send(string key, bool up, Action<bool> completed)
+        catch (Exception error)
         {
-            IWebView page;
-            if (up)
-            {
-                if (!NativeRecipients.TryGetValue(key, out page))
-                {
-                    completed(false);
-                    return;
-                }
-                NativeRecipients.Remove(key);
-            }
-            else if (!NativeRecipients.TryGetValue(key, out page))
-            {
-                page = _currentPage();
-                if (page != null)
-                    NativeRecipients[key] = page;
-            }
-            if (page == null || page.IsDisposed || !(page is IWithKeyDownAndUp keys))
-            {
-                completed(false);
-                return;
-            }
-            string token = (++_nativeOperationId).ToString(System.Globalization.CultureInfo.InvariantCulture);
-            _nativeToken = token;
-            _nativeCompleted = completed;
-            try
-            {
-                page.ExecuteJavaScript(
-                    PageScript.CallReturning(
-                        "armNativeKey",
-                        JavaScriptJson.Serialize(token)
-                            + ","
-                            + JavaScriptJson.Serialize(key)
-                            + ","
-                            + (up ? "true" : "false")
-                    ),
-                    result =>
-                    {
-                        if (_nativeToken != token)
-                            return;
-                        if (result != "armed")
-                        {
-                            Finish(false);
-                            return;
-                        }
-                        try
-                        {
-                            if (up)
-                                keys.KeyUp(key, NativeModifiers());
-                            else
-                                keys.KeyDown(key, NativeModifiers());
-                            page.ExecuteJavaScript(
-                                PageScript.CallVoid("finishNativeKey", JavaScriptJson.Serialize(token)),
-                                outcome =>
-                                {
-                                    if (_nativeToken == token && outcome != "ok")
-                                        Finish(false);
-                                }
-                            );
-                        }
-                        catch (Exception)
-                        {
-                            Finish(false);
-                        }
-                    }
-                );
-            }
-            catch (Exception)
-            {
-                Finish(false);
-            }
-        }
-
-        private KeyModifier NativeModifiers()
-        {
-            KeyModifier modifiers = KeyModifier.None;
-            if (NativeRecipients.ContainsKey("Shift"))
-                modifiers |= KeyModifier.Shift;
-            if (NativeRecipients.ContainsKey("Control"))
-                modifiers |= KeyModifier.Control;
-            if (NativeRecipients.ContainsKey("Alt"))
-                modifiers |= KeyModifier.Alt;
-            if (NativeRecipients.ContainsKey("Meta"))
-                modifiers |= KeyModifier.Meta;
-            return modifiers;
-        }
-
-        internal void Finish(bool success)
-        {
-            Action<bool> completed = _nativeCompleted;
-            _nativeCompleted = null;
-            _nativeToken = null;
-            completed?.Invoke(success);
-        }
-
-        internal void Cancel()
-        {
-            Finish(false);
-            IWebView page = _currentPage();
-            if (page != null && !page.IsDisposed)
-                page.ExecuteJavaScript(PageScript.CallVoid("cancelNativeKey", string.Empty), _ => { });
+            HostLog.Warn("Could not return a key to the keyboard page. " + error.Message);
+            send("cancelNativeKey", null);
+            Complete(false);
         }
     }
+
+    internal void Complete(string id, bool success)
+    {
+        if (_pending?.Id == id)
+            Complete(success);
+    }
+
+    internal void Cancel()
+    {
+        Complete(false);
+        foreach (var (key, target) in _held)
+        {
+            try
+            {
+                target.Key(KeyAction.Up, key, 0, '\0', 0);
+            }
+            catch (ObjectDisposedException) { }
+        }
+        _held.Clear();
+        send("cancelNativeKey", null);
+    }
+
+    private void Complete(bool success)
+    {
+        var edge = _pending;
+        _pending = null;
+        edge?.Completion(success);
+    }
+
+    private uint Modifiers()
+    {
+        uint result = 0;
+        foreach (int key in _held.Keys)
+        {
+            result |= (VirtualKey)key switch
+            {
+                VirtualKey.Shift or VirtualKey.LeftShift or VirtualKey.RightShift => 2u,
+                VirtualKey.LeftControl or VirtualKey.RightControl => 4u,
+                VirtualKey.Alt or VirtualKey.LeftAlt or VirtualKey.RightAlt => 8u,
+                VirtualKey.LeftWin or VirtualKey.RightWin => 128u,
+                _ when key == 0x11 => 4u,
+                _ => 0u,
+            };
+        }
+        return result;
+    }
+
+    private sealed record Pending(string Id, int Key, bool Up, IInputTarget Target, Action<bool> Completion);
 }

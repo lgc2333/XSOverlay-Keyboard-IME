@@ -1,0 +1,17 @@
+#keyboard-composer-wrap:has(> #keyboard-ime-notice) {
+  position: relative;
+}
+
+#keyboard-ime-notice {
+  position: absolute;
+  inset: 100% auto auto var(--keyboard-panel-radius, 18px);
+  z-index: 130;
+  max-width: calc(100% - 2 * var(--keyboard-panel-radius, 18px));
+  box-sizing: border-box;
+  padding: 4px 10px;
+  border-radius: 0 0 10px 10px;
+  background: var(--theme-dark, #333);
+  color: var(--theme-contrasting, white);
+  font-size: 16px;
+  pointer-events: none;
+}

@@ -1,4 +1,4 @@
-import { expect, test } from './browser-test'
+import { expect, installTestKeyboardIme, test } from './browser-test'
 
 test.beforeEach(async ({ page }) => {
   await page.setContent(
@@ -6,9 +6,8 @@ test.beforeEach(async ({ page }) => {
   )
   await page.evaluate(() => {
     window.messages = []
-    window.vuplex = { postMessage: (message) => window.messages.push(message) }
   })
-  await page.addScriptTag({ path: 'dist/keyboard-ime.js' })
+  await installTestKeyboardIme(page)
   await page.evaluate(() => {
     const api = window.__xsoKeyboardIme!
     api.bindFocus('document-a', 1, api.focusDocument)

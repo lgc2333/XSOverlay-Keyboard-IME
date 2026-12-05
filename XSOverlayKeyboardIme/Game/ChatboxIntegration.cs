@@ -1,158 +1,145 @@
 using System;
 using System.Diagnostics;
-using System.IO;
 using System.Net;
 using System.Net.Sockets;
-using System.Threading.Tasks;
-using XSOverlay;
+using System.Text.Json;
+using XSOverlay.Integrations.OSC;
+using XSOverlay.Integrations.VRChat;
 using XSOverlayKeyboardIme.Chatbox;
 using XSOverlayKeyboardIme.Diagnostics;
 using XSOverlayKeyboardIme.Page;
 
-namespace XSOverlayKeyboardIme.Game
+namespace XSOverlayKeyboardIme.Game;
+
+internal static class ChatboxIntegration
 {
-    /// <summary>Uses XSOverlay's discovered target and installed OSC encoder.</summary>
-    internal static class ChatboxIntegration
+    private static readonly object Gate = new();
+    private static readonly Stopwatch Clock = Stopwatch.StartNew();
+    private static readonly UdpClient Udp = new();
+    private static readonly ChatboxBroadcast Broadcast = new(Send);
+    private static VRChatOscService _service;
+    private static VRChatOscTarget _target;
+    private static int _generation;
+    private static int _submissions;
+
+    internal static int Revision
     {
-        private static readonly object Gate = new object();
-        private static readonly Stopwatch Clock = Stopwatch.StartNew();
-        private static readonly UdpClient Udp = new UdpClient();
-        private static readonly ChatboxBroadcast Broadcast = new ChatboxBroadcast(Send);
-        private static VRChatOscService _service;
-        private static VRChatOscTarget _target;
-        private static int _generation;
-        private static IPEndPoint _endpoint;
-        private static int _submissions;
-        private static bool _visible = true;
-
-        internal static int Revision
-        {
-            get
-            {
-                lock (Gate)
-                    return Broadcast.Revision;
-            }
-        }
-
-        internal static void Update(ChatboxState state)
+        get
         {
             lock (Gate)
-                Broadcast.Update(_visible && state.Active, state.Text, state.Submitting, state.Revision);
+                return Broadcast.Revision;
         }
+    }
 
-        internal static void SetVisible(bool visible)
+    internal static void Attach(VRChatOscService service)
+    {
+        lock (Gate)
         {
-            lock (Gate)
+            _service = service;
+            _target = null;
+            Broadcast.ResetDelivery();
+        }
+    }
+
+    internal static void Update(ChatboxState state)
+    {
+        if (state == null)
+            return;
+        lock (Gate)
+            Broadcast.Update(state.Active, state.Text, state.Submitting, state.Revision);
+    }
+
+    internal static void EndEditing()
+    {
+        lock (Gate)
+        {
+            Broadcast.EndEditing();
+            Pump();
+        }
+    }
+
+    internal static void Pump()
+    {
+        lock (Gate)
+        {
+            var target = _service?.Target;
+            var generation = _service?.TargetGeneration ?? 0;
+            if (!IsCurrentTarget(target, generation))
             {
-                _visible = visible;
-                if (!visible)
-                    Hide();
-            }
-        }
-
-        internal static void Hide()
-        {
-            lock (Gate)
-            {
-                Broadcast.EndEditing();
-                Broadcast.Pump(Clock.ElapsedMilliseconds);
-            }
-        }
-
-        internal static void Pump()
-        {
-            lock (Gate)
-            {
-                var service = VRChatOscIntegration.Service as VRChatOscService;
-                int generation = service?.TargetGeneration ?? 0;
-                VRChatOscTarget target = service?.Target;
-                if (!IsCurrentTarget(service, target, generation))
-                {
-                    _endpoint = null;
-                    Broadcast.ResetDelivery();
-                    return;
-                }
-
-                if (
-                    !ReferenceEquals(_service, service)
-                    || !ReferenceEquals(_target, target)
-                    || _generation != generation
-                    || _endpoint == null
-                )
-                {
-                    _service = service;
-                    _target = target;
-                    _generation = generation;
-                    _endpoint = target.OscEndPoint;
-                    Broadcast.ResetDelivery();
-                }
-                Broadcast.Pump(Clock.ElapsedMilliseconds);
-            }
-        }
-
-        internal static bool BeginSubmission(VRChatOscService service)
-        {
-            if (!ReferenceEquals(VRChatOscIntegration.Service, service))
-                return false;
-            lock (Gate)
-            {
-                _submissions++;
-                Broadcast.BeginSubmission();
-            }
-            return true;
-        }
-
-        internal static async Task<VRChatChatboxSendResult> CompleteSubmission(Task<VRChatChatboxSendResult> result)
-        {
-            bool success = false;
-            try
-            {
-                VRChatChatboxSendResult completed = await result.ConfigureAwait(false);
-                success = completed?.Success == true;
-                return completed;
-            }
-            finally
-            {
-                lock (Gate)
-                    if (--_submissions == 0)
-                    {
-                        Broadcast.EndSubmission(Clock.ElapsedMilliseconds, success);
-                        int revision = Broadcast.Revision;
-                        // Pre-submit Vuplex snapshots can arrive after the WebSocket send.
-                        MainThreadDispatcher.Post(() => KeyboardPage.RefreshChatbox(revision, success));
-                    }
-            }
-        }
-
-        internal static void Stop()
-        {
-            Hide();
-            Udp.Dispose();
-        }
-
-        private static void Send(string address, object[] arguments)
-        {
-            if (_endpoint == null || !IsCurrentTarget(_service, _target, _generation))
+                _target = null;
+                Broadcast.ResetDelivery();
                 return;
-            try
-            {
-                using var stream = new MemoryStream();
-                new uOSC.Message(address, arguments).Write(stream);
-                byte[] data = stream.ToArray();
-                Udp.Send(data, data.Length, _endpoint);
             }
-            catch (Exception exception)
+            if (!ReferenceEquals(_target, target) || _generation != generation)
             {
-                HostLog.Warn("ChatBox update failed: " + exception.Message);
+                _target = target;
+                _generation = generation;
+                Broadcast.ResetDelivery();
             }
+            Broadcast.Pump(Clock.ElapsedMilliseconds);
         }
+    }
 
-        private static bool IsCurrentTarget(VRChatOscService service, VRChatOscTarget target, int generation) =>
-            service != null
-            && service.IsAvailable
-            && target != null
-            && ReferenceEquals(service, VRChatOscIntegration.Service)
-            && ReferenceEquals(target, service.Target)
-            && generation == service.TargetGeneration;
+    internal static void BeginSubmission()
+    {
+        lock (Gate)
+        {
+            _submissions++;
+            Broadcast.BeginSubmission();
+        }
+    }
+
+    internal static void CompleteSubmission(string result)
+    {
+        bool success = false;
+        string message = null;
+        try
+        {
+            using var payload = JsonDocument.Parse(result);
+            success =
+                payload.RootElement.TryGetProperty("success", out var value) && value.ValueKind == JsonValueKind.True;
+            if (
+                !success
+                && payload.RootElement.TryGetProperty("message", out var reason)
+                && reason.ValueKind == JsonValueKind.String
+            )
+                message = reason.GetString();
+        }
+        catch (Exception error) when (error is ArgumentException or JsonException or InvalidOperationException)
+        {
+            HostLog.Warn("Could not read the native ChatBox result.");
+        }
+        lock (Gate)
+        {
+            if (_submissions == 0 || --_submissions != 0)
+                return;
+            Broadcast.EndSubmission(Clock.ElapsedMilliseconds, success);
+            var revision = Broadcast.Revision;
+            MainThreadDispatcher.Post(() =>
+                KeyboardPage.RefreshChatbox(revision, success, success ? null : message ?? "")
+            );
+        }
+    }
+
+    private static bool IsCurrentTarget(VRChatOscTarget target, int generation) =>
+        target != null
+        && _service?.IsAvailable == true
+        && generation == _service.TargetGeneration
+        && ReferenceEquals(target, _service.Target);
+
+    private static void Send(string address, object[] arguments)
+    {
+        IPEndPoint endpoint = _target?.OscEndPoint;
+        if (endpoint == null || !IsCurrentTarget(_target, _generation))
+            return;
+        try
+        {
+            var bytes = OscMessageSerializer.Serialize(address, arguments);
+            Udp.Send(bytes, bytes.Length, endpoint);
+        }
+        catch (Exception error)
+        {
+            HostLog.Warn("ChatBox update failed. " + error.Message);
+        }
     }
 }

@@ -1,14 +1,13 @@
-import { expect, test } from './browser-test'
+import { expect, installTestKeyboardIme, test } from './browser-test'
 
 test.beforeEach(async ({ page }) => {
   await page.setContent(
-    '<div id="keyboard-composer-wrap"><span id="keyboard-voice-inline-error" hidden></span><input id="keyboard-voice-input"><button id="keyboard-voice-send">Send</button></div><button id="key-RETURN">Return</button><div id="keyboard-background"></div>',
+    '<div id="keyboard-composer-wrap"><input id="keyboard-voice-input"><button id="keyboard-voice-send">Send</button></div><button id="key-RETURN">Return</button><div id="keyboard-background"></div>',
   )
   await page.evaluate(() => {
     window.messages = []
-    window.vuplex = { postMessage: (message) => window.messages.push(message) }
   })
-  await page.addScriptTag({ path: 'dist/keyboard-ime.js' })
+  await installTestKeyboardIme(page)
   await page.evaluate(() => {
     const api = window.__xsoKeyboardIme!
     api.bindFocus('document-a', 1, api.focusDocument)
@@ -88,10 +87,8 @@ test('shows a short error and drops the send when the old focus cannot be restor
     }),
   )
   expect(await page.evaluate(() => window.messages)).not.toContain('native-submit')
-  await expect(page.locator('#keyboard-voice-inline-error')).toHaveText(
-    'Send failed. Try again.',
-  )
-  await expect(page.locator('#keyboard-voice-inline-error')).toBeVisible()
+  await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
+  await expect(page.getByRole('status')).toBeVisible()
 })
 
 test('defers the page Enter send through the same handshake', async ({ page }) => {
@@ -140,22 +137,31 @@ test('defers the page Enter send through the same handshake', async ({ page }) =
 
 for (const inputType of ['pointer', 'touch']) {
   for (const restored of [true, false]) {
-    test(`${inputType} Return has one feedback request when restore ${restored ? 'succeeds' : 'fails'}`, async ({ page }) => {
+    test(`${inputType} Return has one feedback request when restore ${restored ? 'succeeds' : 'fails'}`, async ({
+      page,
+    }) => {
       const composer = page.locator('#keyboard-voice-input')
       const key = page.locator('#key-RETURN')
       await composer.fill('draft')
       if (inputType === 'pointer') {
-        await key.dispatchEvent('pointerdown', { button: 0, buttons: 1, pointerId: 7, pointerType: 'mouse' })
+        await key.dispatchEvent('pointerdown', {
+          button: 0,
+          buttons: 1,
+          pointerId: 7,
+          pointerType: 'mouse',
+        })
       } else {
         await key.evaluate((target) => {
           const touch = new Touch({ identifier: 1, target })
-          target.dispatchEvent(new TouchEvent('touchstart', {
-            bubbles: true,
-            cancelable: true,
-            changedTouches: [touch],
-            touches: [touch],
-            targetTouches: [touch],
-          }))
+          target.dispatchEvent(
+            new TouchEvent('touchstart', {
+              bubbles: true,
+              cancelable: true,
+              changedTouches: [touch],
+              touches: [touch],
+              targetTouches: [touch],
+            }),
+          )
         })
       }
       const waiting = await page.evaluate(() => {
@@ -170,25 +176,44 @@ for (const inputType of ['pointer', 'touch']) {
       expect(waiting).not.toContain('native-submit')
       expect(waiting).not.toContain('native-return-feedback')
       expect(waiting.some((message) => message.includes('"kind":"submit"'))).toBe(true)
-      expect(waiting.some((message) => message.startsWith('xso-keyboard-ime return-feedback '))).toBe(false)
+      expect(
+        waiting.some((message) =>
+          message.startsWith('xso-keyboard-ime return-feedback '),
+        ),
+      ).toBe(false)
 
       await page.evaluate((restored) => {
-        const clear = { kind: 'clear', document: 'document-a', revision: 2, request: 0, restored }
+        const clear = {
+          kind: 'clear',
+          document: 'document-a',
+          revision: 2,
+          request: 0,
+          restored,
+        }
         window.__xsoKeyboardIme!.applyFocus(clear)
         window.__xsoKeyboardIme!.applyFocus(clear)
       }, restored)
       const messages = await page.evaluate(() => window.messages)
-      expect(messages.filter((message) => message === 'native-submit')).toHaveLength(restored ? 1 : 0)
-      expect(messages.filter((message) => message === 'native-return-feedback')).toHaveLength(restored ? 1 : 0)
-      const pluginFeedback = messages.filter((message) => message.startsWith('xso-keyboard-ime return-feedback '))
-      const expectedTarget = inputType === 'pointer' ? 'keyboard' : 'leftcontroller'
-      expect(pluginFeedback).toEqual(restored ? [] : [
-        `xso-keyboard-ime return-feedback ${JSON.stringify({ numpad: false, hapticTarget: expectedTarget })}`,
-      ])
+      expect(messages.filter((message) => message === 'native-submit')).toHaveLength(
+        restored ? 1 : 0,
+      )
+      expect(
+        messages.filter((message) => message === 'native-return-feedback'),
+      ).toHaveLength(restored ? 1 : 0)
+      const pluginFeedback = messages.filter((message) =>
+        message.startsWith('xso-keyboard-ime return-feedback '),
+      )
+      expect(pluginFeedback).toEqual(
+        restored
+          ? []
+          : [
+              `xso-keyboard-ime return-feedback ${JSON.stringify({ numpad: false, x: 0, y: 0 })}`,
+            ],
+      )
       await expect(composer).not.toBeFocused()
       if (!restored) {
         await expect(composer).toHaveValue('draft')
-        await expect(page.locator('#keyboard-voice-inline-error')).toHaveText('Send failed. Try again.')
+        await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
       }
     })
   }

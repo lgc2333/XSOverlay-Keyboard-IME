@@ -1,43 +1,25 @@
-using System;
-using Newtonsoft.Json;
+using System.Numerics;
 
-namespace XSOverlayKeyboardIme.Page
+namespace XSOverlayKeyboardIme.Page;
+
+internal sealed record CandidateScrollArea(
+    float Left,
+    float Top,
+    float Right,
+    float Bottom,
+    float ScrollX,
+    float ScrollY
+)
 {
-    /// <summary>Normalized page bounds for ray browsing. See ADR 0043.</summary>
-    internal sealed class CandidateScrollArea
-    {
-        internal const string MessagePrefix = "xso-keyboard-ime candidate-area ";
+    internal bool IsValid =>
+        float.IsFinite(Left)
+        && float.IsFinite(Top)
+        && float.IsFinite(Right)
+        && float.IsFinite(Bottom)
+        && Right > Left
+        && Bottom > Top
+        && ScrollX is >= 0 and <= 1
+        && ScrollY is >= 0 and <= 1;
 
-        public float Left { get; set; }
-        public float Top { get; set; }
-        public float Right { get; set; }
-        public float Bottom { get; set; }
-        public float ScrollX { get; set; }
-        public float ScrollY { get; set; }
-
-        internal bool Contains(float x, float y) => x >= Left && x <= Right && y >= Top && y <= Bottom;
-
-        internal static CandidateScrollArea Read(string json)
-        {
-            CandidateScrollArea area = JsonConvert.DeserializeObject<CandidateScrollArea>(json);
-            return
-                area != null
-                && Finite(area.Left)
-                && Finite(area.Top)
-                && Finite(area.Right)
-                && Finite(area.Bottom)
-                && Finite(area.ScrollX)
-                && Finite(area.ScrollY)
-                && area.Right > area.Left
-                && area.Bottom > area.Top
-                && area.ScrollX >= 0
-                && area.ScrollX <= 1
-                && area.ScrollY >= 0
-                && area.ScrollY <= 1
-                ? area
-                : null;
-        }
-
-        private static bool Finite(float number) => !float.IsNaN(number) && !float.IsInfinity(number);
-    }
+    internal bool Contains(Vector2 hit) => hit.X >= Left && hit.X <= Right && hit.Y >= Top && hit.Y <= Bottom;
 }

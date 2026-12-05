@@ -1,7 +1,4 @@
 <Project>
-  <!-- Settings shared by every project. Target framework, packages and game
-       references live in each project file, because the plugin targets the
-       Unity runtime while the tests target the current .NET runtime. -->
   <PropertyGroup>
     <LangVersion>9.0</LangVersion>
     <EnableDefaultCompileItems>true</EnableDefaultCompileItems>

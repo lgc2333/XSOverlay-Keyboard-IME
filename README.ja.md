@@ -53,10 +53,10 @@ AI エージェントと最後の難しい不具合を直す中で、システ�
 
 ### システム / ソフトウェアのバージョン
 
-- Windows 10 以降、64 ビット。
-- XSOverlay Beta 695 ~ Beta 702 で動作確認済みです。ほかのバージョンは未検証です。  
+- Windows 10 または Windows 11、64 ビット。対応バージョンは [.NET 10 の対応 OS 一覧](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)を参照してください。
+- XSOverlay Beta 724 に対応します。ほかのバージョンは未検証です。  
   正式版から切り替えるには、Steam ライブラリで XSOverlay を右クリックします。**プロパティ → ゲームバージョンとベータ**を開き、`beta` を選択します。Steam のアップデートが完了するまで待ちます。
-- BepInEx 5.4.23.6、x64 版。ほかのバージョンは未検証です。クイックインストールのアーカイブには含まれています。
+- XSOverlay Exodus に対応した BepInEx 6 のフォーク、[BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。クイックインストールのアーカイブに含まれています。
 - このプラグインはキーボードページに侵襲的な変更を加えます。他のプラグインとの互換性は未検証です。
 
 ### IME
@@ -69,26 +69,29 @@ AI エージェントと最後の難しい不具合を直す中で、システ�
 
 ### A. クイックインストール（プラグインローダーも一緒に入ります）
 
-1. [最新リリース](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) から `XSOverlayKeyboardIme-<バージョン>+BepInEx.zip` をダウンロードします。
+1. [最新リリース](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest)から Beta 724 用の `XSOverlayKeyboardIme-<バージョン>+BepInEx.zip` をダウンロードします。
 2. XSOverlay を終了します。
 3. Steam ライブラリで XSOverlay を右クリックし、「管理」→「ローカルファイルを閲覧」を選びます。
-4. アーカイブの全ファイルをこのフォルダに展開します。上書きを聞かれたら上書きします。
+4. 上書きされるファイルをバックアップします。
+5. アーカイブの全ファイルをこのフォルダに展開します。
+6. 確認が表示されたら上書きを選択します。
+7. XSOverlay を起動すれば使えます。
+
+このアーカイブにはプラグイン、BepInEx-XSOverlay x64、対応する .NET ランタイムのコンポーネントが入っています。BepInEx-XSOverlay を先に入れている場合、展開時に同名ファイルを上書きします。
+
+### B. 手動インストール（BepInEx-XSOverlay を入れている場合）
+
+1. Beta 724 用の [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay) がインストールされていることを確認します。
+2. [最新リリース](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest)から Beta 724 用の `XSOverlayKeyboardIme-<バージョン>.zip` をダウンロードします。
+3. XSOverlay を終了します。
+4. `Modules\ApplicationCore\` に展開します。または展開したプラグインのフォルダを `Modules\ApplicationCore\BepInEx\plugins\` にコピーします。
 5. XSOverlay を起動すれば使えます。
-
-このアーカイブにはプラグインと BepInEx 5.4.23.6 x64 が入っています。BepInEx を先に入れている場合、手順 4 は同名ファイルを上書きします。`BepInEx.cfg` と各プラグインの設定は変わりません。
-
-### B. 手動インストール（BepInEx を入れている場合）
-
-1. [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) から BepInEx 5.4.23.6 x64 をダウンロードし、XSOverlay フォルダに展開します。
-2. [最新リリース](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) から `XSOverlayKeyboardIme-<バージョン>.zip` をダウンロードします。
-3. XSOverlay フォルダに展開します。または展開した `BepInEx\plugins\XSOverlayKeyboardIme\` フォルダ全体をコピーします。
-4. XSOverlay を起動すれば使えます。
 
 ### インストール後
 
-プラグインのファイルは `BepInEx\plugins\XSOverlayKeyboardIme\` にあります。ログは `BepInEx\LogOutput.log` で、本プラグインの行は `[ime]` で始まります。
+プラグインのファイルは `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` にあります。ログは `Modules\ApplicationCore\BepInEx\LogOutput.log` で、本プラグインの行は `[ime]` で始まります。
 
-アンインストールは `BepInEx\plugins\XSOverlayKeyboardIme\` フォルダを削除します。BepInEx 自身のファイル（`BepInEx\` フォルダ、`winhttp.dll`、`doorstop_config.ini`、`.doorstop_version`）は、ほかのプラグインが使っていないときだけ削除します。
+アンインストールするには、XSOverlay を終了します。`Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` フォルダを削除します。ほかのプラグインがローダーを使用していない場合は、[ローダーの復元手順](https://github.com/lgc2333/BepInEx-XSOverlay#install)に従います。
 
 ## 設計上のトレードオフ
 
@@ -167,7 +170,7 @@ Microsoft 拼音と日本語 Microsoft IME は元のモード字形を表示し�
 
 ## ビルド
 
-.NET SDK 10 以降、CMake、Visual Studio の C++ ビルドツールが必要です。
+.NET SDK 10 以降、PowerShell 7、Node.js、pnpm、CMake、Visual Studio の C++ ビルドツールが必要です。
 
 先に上流のソースを取得し、ネイティブライブラリをビルドします：
 
@@ -176,13 +179,28 @@ git submodule update --init
 pwsh native/build.ps1
 ```
 
+次にキーボードページのスクリプトをビルドします。
+
+```powershell
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web build
+```
+
+BepInEx-XSOverlay をビルドします。
+
+```powershell
+dotnet build loader/BepInEx/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
+  -p:XSOverlayCoreCLR=true -p:GeneratePackageOnBuild=false `
+  "-p:BuildDir=$PWD/loader/BepInEx/bin"
+```
+
 次にプラグインをビルドします：
 
 ```powershell
 dotnet build -c Release
 ```
 
-プラグインとネイティブライブラリを XSOverlay に入れます：
+BepInEx-XSOverlay を導入済みの XSOverlay に、プラグインとネイティブライブラリを入れます。先に XSOverlay を終了します。
 
 ```powershell
 dotnet build -c Release -p:DeployToGame=true
@@ -201,6 +219,8 @@ pwsh scripts/pack.ps1
 ```
 
 `dist/XSOverlayKeyboardIme-<バージョン>.zip`（プラグインのみ）と `dist/XSOverlayKeyboardIme-<バージョン>+BepInEx.zip`（プラグインと BepInEx）を書き出します。スクリプトはリポジトリの `GameDir` を使います。別のフォルダでビルドするには `-GameDir` を渡します。
+
+既定では、未変更の Beta 724 インストール先を使い、サブモジュールからローダー単体のアーカイブをビルドします。ローカルの .NET ランタイム ZIP は `-RuntimeArchive` で指定できます。既存のローダー ZIP は `-LoaderArchive` で指定し、`-LoaderSha256` で検証します。
 
 ## 謝辞
 

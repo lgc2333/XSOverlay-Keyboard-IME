@@ -9,15 +9,12 @@
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
-    <PackageReference Include="Newtonsoft.Json" Version="13.0.4" />
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="18.12.0" />
     <PackageReference Include="xunit" Version="2.9.2" />
-    <PackageReference Include="xunit.runner.visualstudio" Version="2.8.2" />
+    <PackageReference Include="xunit.runner.visualstudio" Version="4.0.2" />
   </ItemGroup>
 
-  <!-- Compile sources without game dependencies instead of referencing the
-       plugin assembly, which needs UnityEngine when it loads. Everything under
-       Takeover must stay free of game types for this to keep working. -->
+  <!-- Compile portable sources without XSOverlay assemblies. -->
   <ItemGroup>
     <Compile Include="..\XSOverlayKeyboardIme\Chatbox\**\*.cs" LinkBase="Linked\Chatbox" />
     <Compile Include="..\XSOverlayKeyboardIme\Ime\ComposerState.cs" LinkBase="Linked\Ime" />
@@ -33,9 +30,7 @@
     <Compile Include="..\XSOverlayKeyboardIme\Takeover\**\*.cs" LinkBase="Linked\Takeover" />
     <Compile Include="..\XSOverlayKeyboardIme\Input\**\*.cs" LinkBase="Linked\Input" />
     <Compile Include="..\XSOverlayKeyboardIme\Page\ComposerStatePayload.cs" LinkBase="Linked\Page" />
-    <Compile Include="..\XSOverlayKeyboardIme\Page\PageMessages.cs" LinkBase="Linked\Page" />
     <Compile Include="..\XSOverlayKeyboardIme\Page\CompositionPayload.cs" LinkBase="Linked\Page" />
-    <Compile Include="..\XSOverlayKeyboardIme\Page\JavaScriptJson.cs" LinkBase="Linked\Page" />
     <Compile Include="..\XSOverlayKeyboardIme\Page\SwitchIconPayload.cs" LinkBase="Linked\Page" />
     <Compile Include="..\XSOverlayKeyboardIme\Interop\Win32Structs.cs" LinkBase="Linked\Interop" />
   </ItemGroup>

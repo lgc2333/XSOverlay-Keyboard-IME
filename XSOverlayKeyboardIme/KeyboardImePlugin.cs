@@ -1,154 +1,67 @@
 using System;
-using System.Collections.Generic;
 using System.IO;
-using System.Reflection;
 using BepInEx;
-using BepInEx.Configuration;
+using BepInEx.NET.Common;
 using HarmonyLib;
 using XSOverlayKeyboardIme.Diagnostics;
-using XSOverlayKeyboardIme.Game;
 using XSOverlayKeyboardIme.Ime;
-using XSOverlayKeyboardIme.Interop;
 using XSOverlayKeyboardIme.Page;
 
-namespace XSOverlayKeyboardIme
+namespace XSOverlayKeyboardIme;
+
+[BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
+public sealed class KeyboardImePlugin : BasePlugin
 {
-    [BepInPlugin(MyPluginInfo.PLUGIN_GUID, MyPluginInfo.PLUGIN_NAME, MyPluginInfo.PLUGIN_VERSION)]
-    public sealed class KeyboardImePlugin : BaseUnityPlugin
+    private Harmony _harmony;
+
+    public override void Load()
     {
-        private static Harmony _harmony;
-        private ConfigEntry<bool> _takeoverEnabled;
+        HostLog.Attach(Log);
+        if (!Config.Bind("Takeover", "Enabled", true, "Enable system input methods on the XSOverlay keyboard.").Value)
+            return;
 
-        private void Awake()
+        var directory = Path.GetDirectoryName(typeof(KeyboardImePlugin).Assembly.Location);
+        if (!ImeLibraries.TryLoad(directory, out string error))
         {
-            HostLog.Attach(Logger);
+            HostLog.Error("The native IME library could not load. " + error);
+            return;
+        }
 
-            _takeoverEnabled = Config.Bind(
-                "Takeover",
-                "Enabled",
-                true,
-                "接管键盘输入框的按键：组字与写回。关闭时插件不做任何事。"
-            );
-
-            HostLog.Info(MyPluginInfo.PLUGIN_NAME + " " + MyPluginInfo.PLUGIN_VERSION + " loaded");
-
-            if (!_takeoverEnabled.Value)
-            {
-                HostLog.Info("take-over is off; the plugin will do nothing");
-                return;
-            }
-
-            // A missing native library is a distribution error, so it stops here: patching
-            // without a working IME context would only swallow the keys.
-            string pluginDirectory = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) ?? string.Empty;
-            if (!ImeLibraries.TryLoad(pluginDirectory, out string error))
-            {
-                HostLog.Error("the native IME library did not load, so nothing was patched: " + error);
-                return;
-            }
-
-            HostLog.Info("native IME library ready: " + ImeLibraries.Describe());
-
-            _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
-            _harmony.PatchAll(Assembly.GetExecutingAssembly());
-
-            bool keyTaken = HasPatch(
-                typeof(XSOverlay.InputManager).GetMethod(
-                    "HandleKeypress",
-                    BindingFlags.Instance | BindingFlags.NonPublic
-                ),
-                postfix: false
-            );
-            bool pumpRuns = HasPatch(
-                typeof(XSOverlay.InputManager).GetMethod("Update", BindingFlags.Instance | BindingFlags.NonPublic),
-                postfix: true
-            );
-            bool pageShown = HasPatch(
-                typeof(XSOverlay.Overlay_Manager).GetMethod(
-                    "SetKeyboardVisibility",
-                    BindingFlags.Instance | BindingFlags.NonPublic
-                ),
-                postfix: true
-            );
-            if (!keyTaken || !pumpRuns)
-            {
-                HostLog.Error(
-                    "patches did not apply (keys=" + keyTaken + ", pump=" + pumpRuns + "); the plugin stays idle"
-                );
-                return;
-            }
-
-            if (!pageShown)
-            {
-                HostLog.Warn("the page attach patch is missing; the candidate bar appears on the first key");
-            }
-
-            bool focusKept = HasPatch(typeof(XSOverlay.KeyboardInputFocusManager).GetMethod("Request"), postfix: false);
-            if (!focusKept)
-            {
-                HostLog.Warn("the focus grant patch is missing; the composer focus may flicker");
-            }
-
-            HostLog.Info("patched " + typeof(XSOverlay.InputManager).FullName + "; keys and frame pump are ours");
-
-            // The root wires the host to the page, so neither layer knows the other.
-            KeyboardPage.ChatboxChanged = ChatboxIntegration.Update;
-            KeyboardPage.PageUnavailable = () =>
-            {
-                ImeHost.Current?.ForgetComposerDocument();
-                ChatboxIntegration.Hide();
-            };
-            KeyboardPage.FocusDocumentBound = document => ImeHost.Current?.BindComposerDocument(document);
-            KeyboardPage.FocusMessageReceived = message => ImeHost.Current?.HandleFocusMessage(message);
-
+        _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
+        try
+        {
+            _harmony.PatchAll(typeof(KeyboardImePlugin).Assembly);
             ImeHost.Start(
                 (text, done) => MainThreadDispatcher.Post(() => KeyboardPage.WriteBack(text, done)),
-                view => MainThreadDispatcher.Post(() => KeyboardPage.Show(view)),
+                view => MainThreadDispatcher.Post(() => KeyboardPage.ShowComposition(view)),
                 icon => MainThreadDispatcher.Post(() => KeyboardPage.ShowSwitchIcon(icon)),
                 state => MainThreadDispatcher.Post(() => KeyboardPage.ShowComposerState(state))
             );
-            ImeHost.Current.NativeKey = (key, up, done) =>
-                MainThreadDispatcher.Post(() => KeyboardPage.SendNativeKey(key, up, done));
             ImeHost.Current.FocusChanged = (kind, ticket, restored) =>
                 MainThreadDispatcher.Post(() => KeyboardPage.ShowFocus(kind, ticket, restored));
-            MainThreadDispatcher.Post(KeyboardPage.Attach);
+            ImeHost.Current.NativeKey = (key, up, done) =>
+                MainThreadDispatcher.Post(() => KeyboardPage.SendNativeKey(key, up, done));
+            HostLog.Info("Exodus keyboard hooks loaded.");
         }
-
-        /// <summary>The game may carry other patchers, so the check asks for our own owner.</summary>
-        private static bool HasPatch(MethodInfo method, bool postfix)
+        catch
         {
-            Patches info = method == null ? null : Harmony.GetPatchInfo(method);
-            if (info == null)
+            try
             {
-                return false;
+                Unload();
             }
-
-            IList<Patch> patches = postfix ? info.Postfixes : info.Prefixes;
-            for (int index = 0; index < patches.Count; index++)
+            catch (Exception cleanup)
             {
-                if (patches[index].owner == MyPluginInfo.PLUGIN_GUID)
-                {
-                    return true;
-                }
+                HostLog.Error("Could not remove the Exodus keyboard hooks. " + cleanup.Message);
             }
-
-            return false;
+            throw;
         }
+    }
 
-        private void OnDestroy()
-        {
-            // The game destroys the loader object. The patches must outlive it, so leave them in place.
-            HostLog.Info("loader object destroyed by the game; patches stay active");
-        }
-
-        private void OnApplicationQuit()
-        {
-            if (_harmony != null)
-            {
-                ChatboxIntegration.Stop();
-                _harmony.UnpatchSelf();
-                _harmony = null;
-            }
-        }
+    public override bool Unload()
+    {
+        KeyboardPage.Detach();
+        _harmony?.UnpatchSelf();
+        _harmony = null;
+        return true;
     }
 }

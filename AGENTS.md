@@ -3,14 +3,14 @@
 ## 项目结构
 
 ```text
-XSOverlayKeyboardIme/              BepInEx 5 插件
+XSOverlayKeyboardIme/              XSOverlay Exodus 的 BepInEx 6 CoreCLR 插件
   KeyboardImePlugin.cs             入口；绑定配置、给 XSOverlay 打补丁、把宿主接到页面上
-  MainThreadDispatcher.cs          任意线程 → Unity 主线程
-  Game/                            一切碰 XSOverlay 的东西；Patches/ 里是 Harmony 补丁
+  MainThreadDispatcher.cs          输入法线程 → XSOverlay 主线程
+  Game/                            宿主按键入口；Patches/ 里是 Harmony 补丁
   Chatbox/                         实时 OSC 广播状态与限频，不含 XSOverlay 类型
   Takeover/                        判定键盘页的按键归谁；纯数据，不含 XSOverlay 类型
   Ime/                             组字宿主：STA 线程、隐藏窗口、输入法上下文、喂键、输入法的语言栏按钮
-  Page/                            注入页面脚本、写回已提交的文本、显示组字串与切换图标
+  Page/                            CEF 键盘页桥接与状态写回
   Input/                           虚拟键码
   Interop/                         原始声明：Win32、GDI、TSF 接口（输入法名字、语言栏）、shim 的 P/Invoke
   Diagnostics/                     日志
@@ -20,7 +20,8 @@ native/                            IngameIME.dll 的 CMake 构建
   IngameIME-Common/                子模块；上游的公共头文件
   shim/shim.cpp                    插件调用的 C ABI；LGPL，编进那个库
 web/                               键盘页脚本；TypeScript 加一份样式表，打包后注入
-scripts/pack.ps1                   发布包：插件，以及插件加 BepInEx，写到 dist/
+loader/BepInEx/                    Exodus 插件加载器的 fork 子模块
+scripts/pack.ps1                   把插件打包到 dist/
 Directory.Build.props              共享编译设置
 Directory.Build.targets            可选的部署目标
 docs/                              公开文档目录
@@ -38,16 +39,16 @@ temp/                              本地草稿与探针工程；已被 git 忽�
 
 ```bash
 # 取一次上游源码，然后构建原生库
-git submodule update --init
+git submodule update --init native/IngameIME_Win32 native/IngameIME-Common
 pwsh native/build.ps1
 
-# 只构建
+# 构建插件（先构建加载器和页面脚本）
 dotnet build -c Release
 
-# 构建，并把插件与原生库复制进 XSOverlay
+# 构建，并把插件与原生库复制进装好加载器的 XSOverlay
 dotnet build -c Release -p:DeployToGame=true
 
-# 出发布包：依次构建页面脚本、原生库、插件，再打包到 dist/
+# 出插件发布包
 pwsh scripts/pack.ps1
 
 # 跑单元测试
@@ -75,30 +76,24 @@ pnpm --dir web exec playwright install chromium
 pnpm --dir web test
 ```
 
-- 先构建页面脚本，再构建插件：`pnpm --dir web build` 写出 `web/dist/keyboard-ime.js`，插件把它嵌进去，缺了它插件拒绝构建。
+- 先构建页面脚本，再构建插件。`pnpm --dir web build` 生成含桥接和页面逻辑的 `web/dist/keyboard-ime.js`。保留原生 `api.js` 的外部导入，让桥接复用键盘页的 `Client.Socket`。
 - 先构建原生库，再部署：插件从自己所在目录加载 `IngameIME.dll`，缺了它就不给 XSOverlay 打补丁。
 - 不要递归子模块：`IngameIME_Win32` 经 SSH 地址取它自己那份 `IngameIME-Common`，而 `native/CMakeLists.txt` 用的是同级子模块。
 - CSharpier 是锁版本的本地工具。克隆后跑一次 `dotnet tool restore`，改动 `.config/dotnet-tools.json` 之后也要再跑一次。
-- XSOverlay 路径只有一份默认值，在 `XSOverlayKeyboardIme.csproj` 的 `GameDir` 里；构建用 `-p:GameDir=<path>` 覆盖，`scripts/pack.ps1` 用 `-GameDir <path>` 覆盖。
-- 回车与 ChatBox 浏览器回归复用安装版按键、音效、composer 与 view 模块，宿主答复仍为 mock，不覆盖真实宿主往返。路径用 `XSOVERLAY_GAME_DIR` 覆盖；缺少模块时跳过依赖它们的用例。
+- `GameDir` 指向 Exodus 的 Steam 安装目录。需要向另一个已安装加载器的目录部署时用 `DeployDir` 覆盖。正式打包以 `-LoaderArchive` 和 `-LoaderSha256` 锁定独立加载器 ZIP，编译和合包共用该 ZIP。
+- 回车与 ChatBox 浏览器回归复用 Exodus 的键盘模块，宿主答复由测试模拟。用 `XSOVERLAY_GAME_DIR` 指定安装路径。缺少页面模块时跳过相关用例。
 - 页面模块的真实 HTTP 路径以 `/apps/UserInterface/` 开头，回车测试服务器对旧路径与未知模块返回 404。
-- 日志落到 XSOverlay 目录下的 `BepInEx\LogOutput.log`。
-- 发布包有两份：`XSOverlayKeyboardIme-<版本>.zip` 只有插件，`XSOverlayKeyboardIme-<版本>+BepInEx.zip` 加 BepInEx 5.4.23.6 x64（SHA256 钉在脚本里）。两份都把插件放进 `BepInEx\plugins\XSOverlayKeyboardIme\`，与许可证一起。CI 不产出它们，因为要 XSOverlay 的 Managed 程序集。
-- CI 跑单元测试、页面浏览器回归、CSharpier、Prettier、测试工程上的分析器、页面脚本检查与原生构建。它从不构建插件：那需要 XSOverlay 的 Managed 程序集，而它们只留在这台机器上。
+- 日志落到安装目录的 `Modules/ApplicationCore/BepInEx/LogOutput.log`。插件单包解压到 `Modules/ApplicationCore`，加载器包和合包解压到 Steam 安装根目录。
+- CI 只编译无游戏依赖的测试与原生库。插件构建需要本地 Exodus 程序集。
 
 ## 运行时约束
 
-这些来自对真实 XSOverlay 进程的探测。破掉一条的代价是一次崩溃，或者白扔一天。
-
-- XSOverlay 是 Mono x64 上的 Unity 2022.3.62。`TargetFramework` 保持在 `netstandard2.1` 或更高；低于它 Unity 程序集会报 `CS1705`。
-- 引用 XSOverlay 自己的 `Managed/*.dll`。别的 Unity 版本的 stub 包对不上真实的 API 面。
-- 游戏会销毁加载器对象，不能依赖插件自身的 `Update`；主线程工作沿 `UpdatePumpPatch` 的游戏帧入口执行。
-- 没有备份和写明的恢复路径，不要改 XSOverlay 的 `StreamingAssets`。
+- [加载器 README](loader/BepInEx/README.md) 说明 Beta 724 覆盖包的启动和恢复约束。手动运行 `dotnet build` 时，可用 `-p:LoaderDir=<path>` 指向解压后的 `BepInEx/core`。
+- 主线程工作在 `HostCommands.Update` 的补丁中执行。CEF 桥接通过键盘页自己的 WebSocket 传送消息。
 - 输入法的中英状态归用户：绝不从代码切它，也绝不读模式。按输入法是否组字来分流按键。见 ADR 0026。
-- 修改 ChatBox 广播或正式发送衔接前读 [0052](docs/adr/0052-broadcast-chatbox-previews-and-keep-native-submission.md)。
+- 修改 ChatBox 广播或正式发送衔接前读 [0052](docs/adr/0052-broadcast-chatbox-previews-and-keep-native-submission.md)。Beta 724 的 composer 没有原生错误条，插件在提示节点显示正式发送、超限和前台恢复的失败原因。
 - 修改宿主前台寿命或 composer 失焦路径前读 [0050](docs/adr/0050-hold-the-host-focus-for-the-composer.md)。
-- XSOverlay 即便 Steam 没有提权也是提权运行，所以普通 shell 停不掉它，往运行中的 XSOverlay 上部署会撞上被锁住的 `IngameIME.dll`。改为从 Steam 客户端的库页面停 XSOverlay：Steam 客户端服务以 `LocalSystem` 运行，会替 Steam 结束 XSOverlay。
-- 经 Steam 重启 XSOverlay：`steam.exe -applaunch 1173510`。进程死掉之后 Steam 仍会报应用在运行，这时候早启动会失败并提示 “the game is already running”。等 `HKCU\Software\Valve\Steam\Apps\1173510` 的 `Running` 报成 0，再启动。
+- 从 Steam 库页面退出 XSOverlay 后再部署，运行中的进程会锁定 `IngameIME.dll`。
 
 ## 规则
 

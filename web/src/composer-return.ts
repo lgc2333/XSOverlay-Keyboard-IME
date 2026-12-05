@@ -4,10 +4,16 @@ import type { DeferComposerSubmit } from './composer-submit'
 import { requestReturn } from './native-bridge'
 import { createReturnFeedback } from './return-feedback'
 import { loadNativeKeyboardInput } from './native-keyboard-input'
-import type { NativeKeyboardInput, NativeRepeatController } from './native-keyboard-input'
+import type {
+  NativeKeyboardInput,
+  NativeRepeatController,
+} from './native-keyboard-input'
 
 /** The host decides each Return before the page can send uncommitted text. */
-export function routeComposerReturn(deferSubmit: DeferComposerSubmit): {
+export function routeComposerReturn(
+  deferSubmit: DeferComposerSubmit,
+  isRelayed: (event: KeyboardEvent) => boolean,
+): {
   cancel: () => void
   resolve: (id: number, taken: boolean) => void
   sound: ReturnType<typeof createReturnFeedback>['sound']
@@ -61,10 +67,15 @@ export function routeComposerReturn(deferSubmit: DeferComposerSubmit): {
       }
       const target = event.target
       if (target == null) return
-      ask(event, () => {
-        const press = new KeyboardEvent('keydown', event)
-        submitReturn(() => replay(target, press))
-      })
+      const send = () => replay(target, new KeyboardEvent('keydown', event))
+      if (isRelayed(event)) {
+        if (deferSubmit({ replay: send })) {
+          event.preventDefault()
+          event.stopImmediatePropagation()
+        }
+        return
+      }
+      ask(event, () => submitReturn(send))
     },
     true,
   )
@@ -75,9 +86,9 @@ export function routeComposerReturn(deferSubmit: DeferComposerSubmit): {
     key: HTMLElement,
     clone: () => Event,
     release: () => Event,
-    hapticTarget: string,
+    point: { clientX: number; clientY: number },
   ): void {
-    if (presses.has(id) || window.vuplex == null) return
+    if (presses.has(id) || window.__xsoKeyboardImeHost == null) return
     event.preventDefault()
     event.stopImmediatePropagation()
     let repeat: NativeRepeatController | undefined
@@ -86,11 +97,13 @@ export function routeComposerReturn(deferSubmit: DeferComposerSubmit): {
     let held = true
     const version = cancellationVersion
     const animationKey = key.closest<HTMLElement>('.key-shape-wrapper') ?? key
-    const playFeedback = feedback.forPress(key, hapticTarget)
+    const playFeedback = feedback.forPress(key, point)
     function current(): boolean {
-      return version === cancellationVersion
-        && key.isConnected
-        && document.activeElement === findComposer()
+      return (
+        version === cancellationVersion &&
+        key.isConnected &&
+        document.activeElement === findComposer()
+      )
     }
     function end(): void {
       held = false
@@ -143,7 +156,7 @@ export function routeComposerReturn(deferSubmit: DeferComposerSubmit): {
             ask(event, () => {})
           },
         })
-        repeat.begin(id, hapticTarget)
+        repeat.begin(id, 'keyboard')
         if (!held) repeat.dispose()
       })
       .catch((error) => {
@@ -178,7 +191,7 @@ export function routeComposerReturn(deferSubmit: DeferComposerSubmit): {
               pointerId: event.pointerId,
               pointerType: event.pointerType,
             }),
-          'keyboard',
+          event,
         )
       }
     },
@@ -212,11 +225,7 @@ export function routeComposerReturn(deferSubmit: DeferComposerSubmit): {
               cancelable: true,
               changedTouches: [touch],
             }),
-          touch.identifier === 1
-            ? 'leftcontroller'
-            : touch.identifier === 2
-              ? 'rightcontroller'
-              : 'keyboard',
+          touch,
         )
       }
     },
@@ -251,7 +260,10 @@ export function routeComposerReturn(deferSubmit: DeferComposerSubmit): {
   window.addEventListener('blur', () => clear('window-blur'))
   window.addEventListener('pagehide', () => {
     clear('pagehide')
-    void input?.then((native) => native.dispose(), () => {})
+    void input?.then(
+      (native) => native.dispose(),
+      () => {},
+    )
   })
   document.addEventListener('visibilitychange', () => {
     if (document.hidden) clear('document-hidden')
@@ -263,7 +275,11 @@ export function routeComposerReturn(deferSubmit: DeferComposerSubmit): {
     resolve: (id, taken) => {
       const continuation = pending.get(id)
       pending.delete(id)
-      console.debug('[xso-ime] Return decision', id, continuation == null ? 'cancelled-or-resolved' : taken ? 'taken' : 'idle')
+      console.debug(
+        '[xso-ime] Return decision',
+        id,
+        continuation == null ? 'cancelled-or-resolved' : taken ? 'taken' : 'idle',
+      )
       if (taken) continuation?.taken()
       else continuation?.idle()
     },

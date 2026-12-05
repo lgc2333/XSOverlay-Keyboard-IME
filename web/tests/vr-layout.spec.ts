@@ -71,7 +71,7 @@ test('the switch shares space without moving either Ctrl, including animation an
   for (const sample of geometry.samples) expect(sample).toEqual(baseline)
   await key.click()
   expect(await page.evaluate(() => window.messages)).toContain(
-    'xso-keyboard-ime switch',
+    'switch',
   )
   await page.evaluate((original) => {
     const template = document.createElement('template')

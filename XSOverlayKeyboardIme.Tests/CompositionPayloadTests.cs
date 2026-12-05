@@ -1,3 +1,4 @@
+using System.Text.Json;
 using XSOverlayKeyboardIme.Ime;
 using XSOverlayKeyboardIme.Page;
 using Xunit;
@@ -12,7 +13,7 @@ namespace XSOverlayKeyboardIme.Tests
         [Fact]
         public void An_idle_view_carries_no_codes_and_no_candidates()
         {
-            string payload = CompositionPayload.Build(CompositionView.Idle());
+            object payload = CompositionPayload.Build(CompositionView.Idle());
 
             JsonPayloadAssert.Equal(
                 "{\"preedit\":\"\",\"selected\":-1,\"selectionStart\":0,\"selectionEnd\":0,\"composing\":false,\"candidates\":[]}",
@@ -27,7 +28,7 @@ namespace XSOverlayKeyboardIme.Tests
             // See ADR 0027.
             var view = new CompositionView(string.Empty, CompositionSelection.None, LiveCandidates, 0, true);
 
-            Assert.Contains("\"composing\":true", CompositionPayload.Build(view));
+            Assert.Contains("\"composing\":true", JsonSerializer.Serialize(CompositionPayload.Build(view)));
         }
 
         [Fact]
@@ -37,7 +38,10 @@ namespace XSOverlayKeyboardIme.Tests
             // See ADR 0031.
             var view = new CompositionView("nihc", new CompositionSelection(3, 3), LiveCandidates, 0, true);
 
-            Assert.Contains("\"selectionStart\":3,\"selectionEnd\":3", CompositionPayload.Build(view));
+            Assert.Contains(
+                "\"selectionStart\":3,\"selectionEnd\":3",
+                JsonSerializer.Serialize(CompositionPayload.Build(view))
+            );
         }
 
         [Fact]
@@ -51,7 +55,7 @@ namespace XSOverlayKeyboardIme.Tests
                 .WithComposing(true);
 
             Assert.True(view.Composing);
-            Assert.Contains("\"composing\":true", CompositionPayload.Build(view));
+            Assert.Contains("\"composing\":true", JsonSerializer.Serialize(CompositionPayload.Build(view)));
         }
 
         [Fact]
@@ -66,7 +70,7 @@ namespace XSOverlayKeyboardIme.Tests
         public void Quotes_and_newlines_survive_the_bridge()
         {
             var view = new CompositionView("a\"b\n", CompositionSelection.None, QuotedCandidates, 1, false);
-            string payload = CompositionPayload.Build(view);
+            object payload = CompositionPayload.Build(view);
 
             JsonPayloadAssert.Equal(
                 "{\"preedit\":\"a\\\"b\\n\",\"selected\":1,\"selectionStart\":0,\"selectionEnd\":0,\"composing\":false,\"candidates\":[\"你\\\"好\",\"a\\\\b\"]}",

@@ -1,4 +1,5 @@
 import { expect, test as base } from '@playwright/test'
+import type { Page } from '@playwright/test'
 
 declare global {
   interface Window {
@@ -19,3 +20,9 @@ export const test = base.extend({
 })
 
 export { expect }
+
+export async function installTestKeyboardIme(page: Page): Promise<void> {
+  const bundle = await page.request.get('/plugin.js')
+  await expect(bundle).toBeOK()
+  await page.addScriptTag({ content: await bundle.text() })
+}

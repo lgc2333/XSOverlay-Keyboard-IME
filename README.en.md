@@ -53,10 +53,10 @@ I cannot claim this is the best VR IME solution. With good tools already availab
 
 ### System and software versions
 
-- Windows 10 or later, 64-bit.
-- Tested with XSOverlay Beta 695 ~ Beta 702. Other versions are untested.  
+- Windows 10 or Windows 11, 64-bit. See the [.NET 10 supported versions](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md).
+- Targets XSOverlay Beta 724. Other versions are untested.  
   To switch to Beta, right-click XSOverlay in your Steam Library. Open **Properties → Game Versions & Betas**. Select `beta`. Wait for Steam to finish the update.
-- BepInEx 5.4.23.6, x64. Other versions are untested. The quick install archive includes it.
+- [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay), the BepInEx 6 fork for XSOverlay Exodus. The quick install archive includes it.
 - This plugin makes invasive changes to the keyboard page. Compatibility with other plugins is untested.
 
 ### IME
@@ -69,26 +69,29 @@ I cannot claim this is the best VR IME solution. With good tools already availab
 
 ### A. Quick install (the plugin loader comes with the plugin)
 
-1. Download `XSOverlayKeyboardIme-<version>+BepInEx.zip` from the [latest release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest).
+1. Download `XSOverlayKeyboardIme-<version>+BepInEx.zip` for Beta 724 from the [latest release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest).
 2. Quit XSOverlay.
 3. In the Steam library, right-click XSOverlay and choose Manage > Browse local files.
-4. Extract every file of the archive into that folder. Overwrite files when asked.
+4. Back up the files that the archive will replace.
+5. Extract every file of the archive into that folder.
+6. Overwrite files when asked.
+7. Start XSOverlay.
+
+The archive holds the plugin, BepInEx-XSOverlay x64, and the matching .NET runtime components. If you already have BepInEx-XSOverlay, extraction replaces its matching files.
+
+### B. Manual install (for users who already have BepInEx-XSOverlay)
+
+1. Check that you have [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay) for Beta 724.
+2. Download `XSOverlayKeyboardIme-<version>.zip` for Beta 724 from the [latest release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest).
+3. Quit XSOverlay.
+4. Extract the archive into `Modules\ApplicationCore\`, or copy the extracted plugin folder into `Modules\ApplicationCore\BepInEx\plugins\`.
 5. Start XSOverlay.
-
-The archive holds the plugin plus BepInEx 5.4.23.6 x64. If BepInEx was already installed, step 4 overwrites its files of the same name. `BepInEx.cfg` and the settings of other plugins stay unchanged.
-
-### B. Manual install (for users who already have BepInEx)
-
-1. Download BepInEx 5.4.23.6 x64 from [BepInEx Releases](https://github.com/BepInEx/BepInEx/releases) and extract it into the XSOverlay folder.
-2. Download `XSOverlayKeyboardIme-<version>.zip` from the [latest release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest).
-3. Extract it into the XSOverlay folder, or copy the extracted `BepInEx\plugins\XSOverlayKeyboardIme\` folder across.
-4. Start XSOverlay.
 
 ### After the install
 
-The plugin files are in `BepInEx\plugins\XSOverlayKeyboardIme\`. The log is `BepInEx\LogOutput.log`, and each plugin line starts with `[ime]`.
+The plugin files are in `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\`. The log is `Modules\ApplicationCore\BepInEx\LogOutput.log`, and each plugin line starts with `[ime]`.
 
-To uninstall, delete the `BepInEx\plugins\XSOverlayKeyboardIme\` folder. Delete the files that belong to BepInEx (the `BepInEx\` folder, `winhttp.dll`, `doorstop_config.ini` and `.doorstop_version`) only when no other plugin uses them.
+To uninstall, quit XSOverlay. Delete the `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` folder. If no other plugins use the loader, follow the [loader restore instructions](https://github.com/lgc2333/BepInEx-XSOverlay#install) to remove it.
 
 ## Design trade-offs
 
@@ -167,7 +170,7 @@ The composing string sits in the input box for a moment. The keyboard page enabl
 
 ## Build
 
-You need .NET SDK 10 or later, CMake, and the C++ build tools of Visual Studio.
+You need .NET SDK 10 or later, PowerShell 7, Node.js, pnpm, CMake, and the C++ build tools of Visual Studio.
 
 Fetch the upstream sources, then build the native library:
 
@@ -176,13 +179,28 @@ git submodule update --init
 pwsh native/build.ps1
 ```
 
+Then build the keyboard page script.
+
+```powershell
+pnpm --dir web install --frozen-lockfile
+pnpm --dir web build
+```
+
+Build BepInEx-XSOverlay.
+
+```powershell
+dotnet build loader/BepInEx/Runtimes/NET/BepInEx.NET.CoreCLR -c Release `
+  -p:XSOverlayCoreCLR=true -p:GeneratePackageOnBuild=false `
+  "-p:BuildDir=$PWD/loader/BepInEx/bin"
+```
+
 Then build the plugin:
 
 ```powershell
 dotnet build -c Release
 ```
 
-Install the plugin and the native library into XSOverlay:
+Install the plugin and native library into XSOverlay after installing BepInEx-XSOverlay. Exit XSOverlay first.
 
 ```powershell
 dotnet build -c Release -p:DeployToGame=true
@@ -201,6 +219,8 @@ pwsh scripts/pack.ps1
 ```
 
 It writes `dist/XSOverlayKeyboardIme-<version>.zip` (plugin only) and `dist/XSOverlayKeyboardIme-<version>+BepInEx.zip` (plugin with BepInEx). The script reads `GameDir` from the project; pass `-GameDir` to build against another folder.
+
+By default the script builds the standalone loader archive from the submodule using a clean Beta 724 installation. Use `-RuntimeArchive` to supply a local .NET runtime ZIP. To use an existing loader archive, pass `-LoaderArchive` and verify it with `-LoaderSha256`.
 
 ## Credits
 

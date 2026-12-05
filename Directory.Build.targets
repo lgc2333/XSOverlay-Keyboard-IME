@@ -3,13 +3,20 @@
     <NativeOutputDir>$(MSBuildThisFileDirectory)native\build\$(Configuration)</NativeOutputDir>
   </PropertyGroup>
 
-  <!-- Optional deploy step: dotnet build -p:DeployToGame=true -->
   <Target
     Name="DeployPlugin"
     AfterTargets="Build"
-    Condition="'$(DeployToGame)' == 'true' and '$(IsTestProject)' != 'true' and '$(IsProbe)' != 'true'"
+    Condition="'$(DeployToGame)' == 'true' and '$(BepInExPluginGuid)' != ''"
   >
-    <!-- The plugin loads the IME libraries from its own directory, so they travel with it. -->
+    <PropertyGroup>
+      <DeployCore Condition="'$(DeployDir)' != ''">$(DeployDir)/Modules/ApplicationCore</DeployCore>
+      <DeployCore Condition="'$(DeployDir)' == ''">$(GameCore)</DeployCore>
+      <PluginsDir>$(DeployCore)/BepInEx/plugins/$(AssemblyName)</PluginsDir>
+    </PropertyGroup>
+    <Error
+      Condition="!Exists('$(DeployCore)/BepInEx/core/BepInEx.NET.CoreCLR.dll')"
+      Text="Install BepInEx-XSOverlay in the target XSOverlay installation before deploying the plugin."
+    />
     <ItemGroup>
       <NativeLibrary Include="$(NativeOutputDir)\*.dll" />
     </ItemGroup>

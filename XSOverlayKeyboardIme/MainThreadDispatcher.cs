@@ -5,8 +5,7 @@ using XSOverlayKeyboardIme.Diagnostics;
 namespace XSOverlayKeyboardIme
 {
     /// <summary>
-    /// Hands work from the host thread to Unity's main thread. Unity objects may only be
-    /// touched there, so every page write goes through this queue.
+    /// Hands work from the IME thread to the XSOverlay main thread.
     /// </summary>
     internal static class MainThreadDispatcher
     {

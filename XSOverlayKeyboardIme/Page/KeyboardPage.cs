@@ -1,578 +1,273 @@
 using System;
-using Vuplex.WebView;
+using System.IO;
+using System.Text.Json;
+using Microsoft.AspNetCore.Http;
+using XSOverlay.API;
 using XSOverlayKeyboardIme.Chatbox;
 using XSOverlayKeyboardIme.Diagnostics;
 using XSOverlayKeyboardIme.Game;
 using XSOverlayKeyboardIme.Ime;
 using XSOverlayKeyboardIme.Takeover;
 
-namespace XSOverlayKeyboardIme.Page
+namespace XSOverlayKeyboardIme.Page;
+
+internal static class KeyboardPage
 {
-    /// <summary>
-    /// The keyboard page as this plugin uses it: inject the bundle, write committed text
-    /// into the composer and show the composition. Every member runs on Unity's main
-    /// thread, and the page is looked up on demand. See ADR 0004 and ADR 0008.
-    /// </summary>
-    internal static class KeyboardPage
+    internal const string Sender = "systemui_keyboard";
+    internal const string Incoming = "XSOverlayKeyboardImePage";
+    private const string KeyboardPath = "/apps/UserInterface/Default/Keyboard/Keyboard.html";
+    private const string BundleName = "keyboard-ime.js";
+    private const string BundlePath = "/xso-keyboard-ime/" + BundleName;
+    private const string Operation = "XSOverlayKeyboardImeOperation";
+    private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
+    private static readonly NativeKeyDelivery NativeKeys = new(Send);
+    private static ApiServer _server;
+    private static string _bridge;
+    private static string _document;
+    private static bool _bound;
+    private static bool _visible;
+    private static long _generation;
+    private static long _writeId;
+    private static Action<bool> _completeWrite;
+
+    internal static bool Bound => _bound;
+    internal static CandidateScrollArea ScrollArea { get; private set; }
+
+    internal static void Register(ApiServer server)
     {
-        private static EventHandler<EventArgs<string>> _messageHandler;
-        private static IWebView _listening;
-        private static IWebView _injected;
-        private static bool _confirmed;
-        private static bool _missingLogged;
-        private static CandidateScrollArea _scrollArea;
-        private static long _focusGeneration;
-        private static string _focusDocument;
-        private static bool _bindingFocus;
-        private static bool _focusBound;
-        private static bool _visible = true;
-        private static readonly NativeKeyDelivery NativeKeys = new NativeKeyDelivery(BusinessPage);
+        const string endHead = "</head>";
+        var path = Path.GetFullPath(
+            Path.Combine(AppContext.BaseDirectory, "..", "..", "SharedAssets/Plugins/Applications", KeyboardPath[6..])
+        );
+        var html = File.ReadAllText(path);
+        if (!html.Contains(endHead, StringComparison.Ordinal))
+            throw new InvalidDataException("The Exodus keyboard page has no closing head element.");
+        html = html.Replace(
+            endHead,
+            $"<script type='module' src='{BundlePath}'></script>\n{endHead}",
+            StringComparison.Ordinal
+        );
 
-        internal static CandidateScrollArea ScrollAreaFor(IWebView page) =>
-            page != null && !page.IsDisposed && ReferenceEquals(page, _listening) ? _scrollArea : null;
+        using var stream =
+            typeof(KeyboardPage).Assembly.GetManifestResourceStream(BundleName)
+            ?? throw new InvalidDataException($"The embedded keyboard resource is missing: {BundleName}.");
+        using var reader = new StreamReader(stream);
+        var script = reader.ReadToEnd();
+        server.MapLocalEndpoint(KeyboardPath, context => Write(context, "text/html; charset=utf-8", html));
+        server.MapLocalEndpoint(BundlePath, context => Write(context, "text/javascript; charset=utf-8", script));
+        _server = server;
+    }
 
-        internal static Action<FocusMessage> FocusMessageReceived;
-        internal static Action<string> FocusDocumentBound;
-        internal static Action<ChatboxState> ChatboxChanged;
-        internal static Action PageUnavailable;
+    private static System.Threading.Tasks.Task Write(HttpContext context, string contentType, string content)
+    {
+        context.Response.ContentType = contentType;
+        context.Response.Headers.CacheControl = "no-store";
+        return context.Response.WriteAsync(content);
+    }
 
-        /// <summary>Whether the composer holds the focus, and which IME it composes with. See ADR 0035.</summary>
-        private static ComposerState _composerState = ComposerState.Hidden;
-
-        /// <summary>The IME's input-mode icon, replayed onto a page that appears later.</summary>
-        private static InputModeView _switchIcon;
-
-        private static string _keyboardFormat;
-
-        /// <summary>Receives the physical layout XSOverlay generated. See ADR 0049.</summary>
-        internal static void ShowKeyboardFormat(string format)
+    internal static void Receive(ApiMessage message)
+    {
+        if (message.Sender != Sender || message.CommandLevel != 2 || string.IsNullOrEmpty(message.JsonData))
+            return;
+        try
         {
-            _keyboardFormat = format;
-            IWebView page = EnsureInjected();
-            if (page != null)
-                PushKeyboardFormat(page);
-        }
-
-        /// <summary>Shows the IME's input-mode icon, the one the page's switch button draws.</summary>
-        internal static void ShowSwitchIcon(InputModeView icon)
-        {
-            _switchIcon = icon;
-            IWebView page = EnsureInjected();
-            if (page != null)
-            {
-                PushSwitchIcon(page);
-            }
-        }
-
-        /// <summary>Shows a composition only on the current page, without caching or replay.</summary>
-        internal static void Show(CompositionView view)
-        {
-            IWebView page = BusinessPage();
-            if (page != null)
-            {
-                ShowBar(page, view);
-            }
-        }
-
-        /// <summary>
-        /// Shows the IME name and the switch beside the composer, or nothing when it has no
-        /// focus, and remembers it for a later page. See ADR 0035.
-        /// </summary>
-        internal static void ShowComposerState(ComposerState state)
-        {
-            _composerState = state;
-            IWebView page = EnsureInjected();
-            if (page != null)
-            {
-                PushComposerState(page);
-            }
-        }
-
-        /// <summary>
-        /// Replays the current state when the keyboard opens or a page first becomes ready.
-        /// </summary>
-        internal static void Attach()
-        {
-            IWebView page = EnsureInjected();
-            if (page == null)
-            {
+            var envelope = JsonSerializer.Deserialize<Envelope>(message.JsonData, Json);
+            if (envelope == null || !Guid.TryParseExact(envelope.Bridge, "D", out _))
                 return;
-            }
-
-            PushKeyboardFormat(page);
-            PushSwitchIcon(page);
-            PushComposerState(page);
-            RefreshChatbox(ChatboxIntegration.Revision, false);
-            BindFocus(page);
-        }
-
-        internal static void SetVisible(bool visible)
-        {
-            _visible = visible;
-            if (!visible)
-                InvalidateFocus();
-        }
-
-        private static void InvalidateFocus()
-        {
-            NativeKeys.Finish(false);
-            NativeKeys.ReleaseKeys();
-            string previous = _focusDocument;
-            _focusGeneration++;
-            _focusDocument = Guid.NewGuid().ToString("N");
-            _bindingFocus = false;
-            _focusBound = false;
-            PageUnavailable?.Invoke();
-            if (previous != null && _listening != null && !_listening.IsDisposed)
-                _listening.ExecuteJavaScript(
-                    PageScript.CallVoid("unbindFocus", JavaScriptJson.Serialize(previous)),
-                    _ => { }
-                );
-        }
-
-        private static void BindFocus(IWebView page)
-        {
-            if (!_visible || !_confirmed || _bindingFocus || _focusBound)
-                return;
-            if (_focusDocument == null)
-                InvalidateFocus();
-            long generation = _focusGeneration;
-            string document = _focusDocument;
-            _bindingFocus = true;
-            page.ExecuteJavaScript(
-                "(function(){var a=window.__xsoKeyboardIme;return a?a.focusDocument:''})()",
-                nonce =>
-                {
-                    if (!CurrentBinding(page, document, generation))
-                        return;
-                    if (string.IsNullOrEmpty(nonce))
-                    {
-                        _bindingFocus = false;
-                        return;
-                    }
-                    string arguments =
-                        JavaScriptJson.Serialize(document) + "," + generation + "," + JavaScriptJson.Serialize(nonce);
-                    page.ExecuteJavaScript(
-                        PageScript.Wrap("bindFocus", "return a.bindFocus(" + arguments + ")?'bound':'stale'"),
-                        outcome =>
-                        {
-                            if (!CurrentBinding(page, document, generation))
-                                return;
-                            _bindingFocus = false;
-                            if (outcome != "bound")
-                                return;
-                            _focusBound = true;
-                            FocusDocumentBound?.Invoke(document);
-                        }
-                    );
-                }
-            );
-        }
-
-        private static bool CurrentBinding(IWebView page, string document, long generation) =>
-            _visible
-            && !page.IsDisposed
-            && ReferenceEquals(page, _listening)
-            && document == _focusDocument
-            && generation == _focusGeneration;
-
-        internal static void ShowFocus(string kind, FocusTicket ticket, bool restored = false)
-        {
-            if (kind == "clear")
+            if (envelope.Kind == "ready")
             {
-                NativeKeys.Cancel();
-                NativeKeys.ReleaseKeys();
-            }
-            IWebView page = _listening;
-            if (!_visible || !_focusBound || page == null || page.IsDisposed || ticket.Document != _focusDocument)
-                return;
-            // Never reinject or replay admission operations onto a different document.
-            page.ExecuteJavaScript(
-                PageScript.CallVoid(
-                    "applyFocus",
-                    JavaScriptJson.Serialize(
-                        new
-                        {
-                            kind,
-                            document = ticket.Document,
-                            revision = ticket.Revision,
-                            request = ticket.Request,
-                            restored,
-                        }
-                    )
-                ),
-                _ => { }
-            );
-        }
-
-        internal static void RefreshChatbox(int revision, bool success)
-        {
-            if (_listening != null && !_listening.IsDisposed)
-                Call(
-                    _listening,
-                    "ChatBox state",
-                    PageScript.CallVoid(
-                        "refreshChatbox",
-                        JavaScriptJson.Serialize(revision) + "," + JavaScriptJson.Serialize(success)
-                    ),
-                    _ => { }
-                );
-        }
-
-        /// <summary>Writes committed text into the composer. See ADR 0008.</summary>
-        internal static void WriteBack(string text, Action<bool> completed)
-        {
-            IWebView page = BusinessPage();
-            if (page == null || text.Length == 0)
-            {
-                completed(page != null);
-                return;
-            }
-            try
-            {
-                page.ExecuteJavaScript(
-                    PageScript.CallReturning("insertText", JavaScriptJson.Serialize(text)),
-                    result =>
-                        completed(
-                            ReferenceEquals(page, BusinessPage())
-                                && result != null
-                                && (result == "inserted" || result == "empty")
-                        )
-                );
-            }
-            catch (Exception)
-            {
-                completed(false);
-            }
-        }
-
-        internal static void SendNativeKey(string key, bool up, Action<bool> completed) =>
-            NativeKeys.Send(key, up, completed);
-
-        private static IWebView BusinessPage() =>
-            _visible && _confirmed && _focusBound && _listening != null && !_listening.IsDisposed ? _listening : null;
-
-        /// <summary>Finds the page and makes sure it runs the bundle; null while it does not exist.</summary>
-        private static IWebView EnsureInjected()
-        {
-            if (!_visible)
-                return null;
-            IWebView page = KeyboardOverlayScope.FindPage();
-            if (page == null || page.IsDisposed)
-            {
-                if (_focusBound || _bindingFocus)
-                    InvalidateFocus();
-                if (!_missingLogged)
-                {
-                    _missingLogged = true;
-                    HostLog.Info("the keyboard page does not exist yet; the bar waits for it");
-                }
-
-                return null;
-            }
-
-            _missingLogged = false;
-            Listen(page);
-            Inject(page);
-            return page;
-        }
-
-        private static void Inject(IWebView page)
-        {
-            // The page confirms the bundle with its ready message. Until that arrives the
-            // injection may have landed on an unloaded page, so it is worth repeating.
-            if (ReferenceEquals(page, _injected) && _confirmed)
-            {
-                return;
-            }
-
-            bool repeat = ReferenceEquals(page, _injected);
-            _injected = page;
-            PageScript.Inject(
-                page,
-                outcome =>
-                {
-                    if (repeat)
-                    {
-                        HostLog.Info("page script injected again; the page has not confirmed yet");
-                        return;
-                    }
-
-                    HostLog.Info("page script injected -> " + outcome);
-                }
-            );
-        }
-
-        private static void PushKeyboardFormat(IWebView page)
-        {
-            Call(
-                page,
-                "keyboard layout",
-                PageScript.CallVoid("setKeyboardFormat", JavaScriptJson.Serialize(_keyboardFormat)),
-                outcome =>
-                {
-                    if (outcome != "ok")
-                        HostLog.Warn("the keyboard layout did not reach the page: " + outcome);
-                }
-            );
-        }
-
-        private static void PushSwitchIcon(IWebView page)
-        {
-            InputModeView icon = _switchIcon;
-
-            // A null icon removes the switch, including one from the previous IME. See ADR 0042.
-            Call(
-                page,
-                "input mode",
-                PageScript.CallVoid("showSwitchIcon", SwitchIconPayload.Build(icon)),
-                outcome =>
-                {
-                    if (outcome != "ok")
-                    {
-                        HostLog.Warn("the input-mode icon did not reach the page: " + outcome);
-                    }
-                }
-            );
-        }
-
-        private static void PushComposerState(IWebView page)
-        {
-            Call(
-                page,
-                "composer state",
-                PageScript.CallVoid("showComposerState", ComposerStatePayload.Build(_composerState)),
-                outcome =>
-                {
-                    if (outcome != "ok")
-                    {
-                        HostLog.Warn("the composer state did not reach the page: " + outcome);
-                    }
-                }
-            );
-        }
-
-        private static void ShowBar(IWebView page, CompositionView view)
-        {
-            if (!ReferenceEquals(page, BusinessPage()))
-                return;
-            page.ExecuteJavaScript(PageScript.CallVoid("showComposition", CompositionPayload.Build(view)), _ => { });
-        }
-
-        /// <summary>Calls one page function, injecting the bundle when the page lost it.</summary>
-        private static void Call(
-            IWebView page,
-            string label,
-            string expression,
-            Action<string> onOutcome,
-            bool canInject = true
-        )
-        {
-            if (page == null || page.IsDisposed)
-            {
-                HostLog.Warn("the keyboard page is gone; dropping the " + label);
-                return;
-            }
-
-            bool injected = ReferenceEquals(page, _injected);
-            string script = injected ? expression : PageScript.Source() + ";\n" + expression;
-            _injected = page;
-
-            page.ExecuteJavaScript(
-                script,
-                outcome =>
-                {
-                    if (outcome != null && outcome.Contains(PageScript.Missing) && canInject)
-                    {
-                        // The page reloaded since the last injection, so inject once more.
-                        _injected = null;
-                        Inject(page);
-                        Listen(page);
-                        Call(page, label, expression, onOutcome, canInject: false);
-                        return;
-                    }
-
-                    onOutcome(outcome);
-                }
-            );
-        }
-
-        private static void Listen(IWebView page)
-        {
-            if (ReferenceEquals(page, _listening))
-            {
-                return;
-            }
-
-            IWebView previous = _listening;
-            InvalidateFocus();
-            _scrollArea = null;
-            _listening = page;
-            _messageHandler ??= OnMessage;
-            if (previous != null && !previous.IsDisposed)
-            {
-                previous.MessageEmitted -= _messageHandler;
-                previous.LoadProgressChanged -= OnLoadProgress;
-            }
-
-            page.MessageEmitted += _messageHandler;
-            page.LoadProgressChanged += OnLoadProgress;
-        }
-
-        private static void OnLoadProgress(object sender, ProgressChangedEventArgs args)
-        {
-            if (args.Type == ProgressChangeType.Started)
-            {
-                if (!ReferenceEquals(sender, _listening))
+                if (_bridge == envelope.Bridge)
                     return;
-                InvalidateFocus();
-                _scrollArea = null;
-                _confirmed = false;
+                Detach();
+                _bridge = envelope.Bridge;
+                if (_visible)
+                    Bind();
+                return;
             }
+            if (envelope.Bridge != _bridge)
+                return;
+            if (
+                _visible
+                && !_bound
+                && _document != null
+                && envelope.Kind == "bound"
+                && envelope.Body.GetString() == _document
+            )
+            {
+                _bound = true;
+                ImeHost.Current?.BindComposerDocument(_document);
+                RefreshChatbox(ChatboxIntegration.Revision, false, null);
+                HostLog.Info("Exodus keyboard page connected.");
+                return;
+            }
+            if (!_bound)
+                return;
+            if (envelope.Kind == "inserted" && envelope.Body.GetProperty("id").GetInt64() == _writeId)
+                CompleteWrite(envelope.Body.GetProperty("ok").GetBoolean());
+            if (envelope.Kind == "nativeArmed")
+                NativeKeys.Armed(
+                    envelope.Body.GetProperty("id").GetString(),
+                    envelope.Body.GetProperty("ok").GetBoolean()
+                );
+            if (envelope.Kind == "nativeDone")
+                NativeKeys.Complete(
+                    envelope.Body.GetProperty("id").GetString(),
+                    envelope.Body.GetProperty("ok").GetBoolean()
+                );
+            if (envelope.Kind == "chatbox")
+                ChatboxIntegration.Update(envelope.Body.Deserialize<ChatboxState>(Json));
+            if (envelope.Kind == "candidate-area")
+            {
+                var area = envelope.Body.Deserialize<CandidateScrollArea>(Json);
+                ScrollArea = area?.IsValid == true ? area : null;
+            }
+            if (envelope.Kind != "focus")
+                return;
+            var focus = envelope.Body.Deserialize<FocusMessage>(Json);
+            if (focus?.Document != _document)
+                return;
+            if (focus.Kind == "return")
+            {
+                Send("return", new { id = focus.Index, taken = KeyboardCapture.TryAcceptReturn(focus.Ticket) });
+                return;
+            }
+            ImeHost.Current?.HandleFocusMessage(focus);
         }
-
-        private static void OnMessage(object sender, EventArgs<string> args)
+        catch (Exception ex)
+            when (ex
+                    is JsonException
+                        or InvalidOperationException
+                        or FormatException
+                        or System.Collections.Generic.KeyNotFoundException
+            )
         {
-            if (!ReferenceEquals(sender, _listening))
-                return;
-            string message = args.Value;
-            const string nativePrefix = "xso-keyboard-ime native ";
-            if (message.StartsWith(nativePrefix, StringComparison.Ordinal))
-            {
-                string[] parts = message.Substring(nativePrefix.Length).Split(' ');
-                if (parts.Length == 2)
-                    NativeKeys.Acknowledge(parts[0], parts[1] == "ok");
-                return;
-            }
-            FocusTicket? source = null;
-            const string focusPrefix = "xso-keyboard-ime focus ";
-            if (message.StartsWith(focusPrefix, StringComparison.Ordinal))
-            {
-                try
-                {
-                    FocusMessage focus = Newtonsoft.Json.JsonConvert.DeserializeObject<FocusMessage>(
-                        message.Substring(focusPrefix.Length)
-                    );
-                    if (
-                        !_visible
-                        || !_focusBound
-                        || focus == null
-                        || focus.Document != _focusDocument
-                        || focus.Revision < 1
-                        || focus.Request < 0
-                    )
-                        return;
-                    if (focus.Kind != "return")
-                    {
-                        FocusMessageReceived?.Invoke(focus);
-                        return;
-                    }
-                    source = focus.Ticket;
-                    message = "xso-keyboard-ime return " + focus.Index;
-                }
-                catch (Newtonsoft.Json.JsonException exception)
-                {
-                    HostLog.Warn("focus request was rejected: " + exception.Message);
-                    return;
-                }
-            }
-            const string chatboxPrefix = "xso-keyboard-ime chatbox ";
-            if (message.StartsWith(chatboxPrefix, StringComparison.Ordinal))
-            {
-                try
-                {
-                    ChatboxState state = Newtonsoft.Json.JsonConvert.DeserializeObject<ChatboxState>(
-                        message.Substring(chatboxPrefix.Length)
-                    );
-                    if (state != null)
-                        ChatboxChanged?.Invoke(state);
-                }
-                catch (Newtonsoft.Json.JsonException exception)
-                {
-                    HostLog.Warn("ChatBox state was rejected: " + exception.Message);
-                }
-                return;
-            }
-            if (message.StartsWith(ComposerReturnFeedback.MessagePrefix, StringComparison.Ordinal))
-            {
-                try
-                {
-                    var request = Newtonsoft.Json.JsonConvert.DeserializeObject<ComposerReturnFeedback.Request>(
-                        message.Substring(ComposerReturnFeedback.MessagePrefix.Length)
-                    );
-                    object feedback = ComposerReturnFeedback.Play(request);
-                    Call(
-                        _listening,
-                        "Return sound",
-                        PageScript.CallVoid("playReturnSound", JavaScriptJson.Serialize(feedback)),
-                        outcome =>
-                        {
-                            if (outcome != "ok")
-                                HostLog.Warn("Return sound failed: " + outcome);
-                        }
-                    );
-                }
-                catch (Exception exception)
-                {
-                    HostLog.Warn("Return feedback failed: " + exception.Message);
-                }
-                return;
-            }
-            int returnId;
-            if (PageMessages.TryReadReturnRequest(message, out returnId))
-            {
-                if (!source.HasValue)
-                    return;
-                HostLog.Info("Return request " + returnId + " received");
-                bool taken = ComposerReturnInput.TryAccept(source.Value);
-                HostLog.Info("Return request " + returnId + (taken ? " -> IME" : " -> page"));
-                IWebView page = sender as IWebView;
-                if (page != null && ReferenceEquals(page, _listening))
-                    page.ExecuteJavaScript(
-                        PageScript.Wrap(
-                            "resolveReturn",
-                            "if(a.ownsFocus("
-                                + JavaScriptJson.Serialize(
-                                    new
-                                    {
-                                        document = source.Value.Document,
-                                        revision = source.Value.Revision,
-                                        request = source.Value.Request,
-                                    }
-                                )
-                                + "))a.resolveReturn("
-                                + returnId
-                                + ","
-                                + (taken ? "true" : "false")
-                                + ");return 'ok'"
-                        ),
-                        outcome =>
-                        {
-                            if (outcome != "ok")
-                                HostLog.Warn("Return routing failed: " + outcome);
-                        }
-                    );
-                return;
-            }
-            if (message.StartsWith(CandidateScrollArea.MessagePrefix, StringComparison.Ordinal))
-            {
-                try
-                {
-                    _scrollArea = CandidateScrollArea.Read(message.Substring(CandidateScrollArea.MessagePrefix.Length));
-                }
-                catch (Newtonsoft.Json.JsonException exception)
-                {
-                    _scrollArea = null;
-                    HostLog.Warn("candidate area was rejected: " + exception.Message);
-                }
-                return;
-            }
-            if (message == PageScript.ReadyMessage)
-            {
-                _confirmed = true;
-                HostLog.Info("page message: " + message);
-                Attach();
-            }
+            HostLog.Warn("Discarded an invalid Exodus keyboard page message.");
         }
     }
+
+    internal static void WriteBack(string text, Action<bool> done)
+    {
+        if (!_bound)
+        {
+            done(false);
+            return;
+        }
+        CompleteWrite(false);
+        _completeWrite = done;
+        Send("insert", new { id = ++_writeId, text });
+    }
+
+    internal static void ShowComposition(CompositionView view) =>
+        SendPayload("composition", CompositionPayload.Build(view));
+
+    internal static void ShowSwitchIcon(InputModeView view) => SendPayload("switchIcon", SwitchIconPayload.Build(view));
+
+    internal static void ShowComposerState(ComposerState state) =>
+        SendPayload("composerState", ComposerStatePayload.Build(state));
+
+    internal static void ShowFocus(string kind, FocusTicket ticket, bool restored)
+    {
+        if (!_bound || ticket.Document != _document)
+            return;
+        if (kind == "clear")
+            NativeKeys.Cancel();
+        Send(
+            "focus",
+            new
+            {
+                kind,
+                document = ticket.Document,
+                revision = ticket.Revision,
+                request = ticket.Request,
+                restored,
+            }
+        );
+    }
+
+    internal static void SendNativeKey(int key, bool up, Action<bool> completion)
+    {
+        if (_bound)
+            NativeKeys.Begin(key, up, completion);
+        else
+            completion(false);
+    }
+
+    internal static void RefreshChatbox(int revision, bool success, string error)
+    {
+        if (_bound)
+            Send(
+                "chatbox",
+                new
+                {
+                    revision,
+                    success,
+                    error,
+                }
+            );
+    }
+
+    internal static void Detach()
+    {
+        CloseDocument();
+        _bridge = null;
+    }
+
+    internal static void SetVisible(bool visible)
+    {
+        _visible = visible;
+        if (!visible)
+            CloseDocument();
+        else if (_bridge != null && _document == null)
+            Bind();
+    }
+
+    private static void Bind()
+    {
+        _document = Guid.NewGuid().ToString("N");
+        Send("bind", new { document = _document, generation = ++_generation });
+    }
+
+    private static void CloseDocument()
+    {
+        ScrollArea = null;
+        ChatboxIntegration.EndEditing();
+        NativeKeys.Cancel();
+        if (_document != null)
+            Send("unbind", _document);
+        _bound = false;
+        _document = null;
+        CompleteWrite(false);
+        ImeHost.Current?.ForgetComposerDocument();
+    }
+
+    private static void CompleteWrite(bool success)
+    {
+        Action<bool> done = _completeWrite;
+        _completeWrite = null;
+        done?.Invoke(success);
+    }
+
+    private static void SendPayload(string kind, object body)
+    {
+        if (_bound)
+            Send(kind, body);
+    }
+
+    private static void Send(string kind, object body)
+    {
+        if (_bridge != null)
+        {
+            var payload = JsonSerializer.Serialize(
+                new
+                {
+                    bridge = _bridge,
+                    kind,
+                    body,
+                }
+            );
+            _server.Send(new ApiMessage("xsoverlay", Sender, Operation, payload, null, 2));
+        }
+    }
+
+    private sealed record Envelope(string Bridge, string Kind, JsonElement Body);
 }

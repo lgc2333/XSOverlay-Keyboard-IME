@@ -7,7 +7,7 @@ declare global {
       speech: {
         captureVoiceInsertion: () => void
         applyVoiceTranscript: () => void
-        handleVRChatChatboxTextResult: (result: { success: boolean }) => void
+        handleVRChatChatboxTextResult: (result: { success: boolean; message?: string }) => void
       }
       state: { VoiceSessionId: string; VoicePartialTranscript: string }
     }
@@ -15,14 +15,24 @@ declare global {
 }
 
 test.beforeEach(async ({ page, request }) => {
-  test.skip(!(await request.get('/native-keyboard-available')).ok(), 'Requires installed XSOverlay modules.')
-  test.skip(!await (await request.get('/native-keyboard-available')).json(), 'Requires installed XSOverlay modules.')
+  test.skip(
+    !(await request.get('/native-keyboard-available')).ok(),
+    'Requires installed XSOverlay modules.',
+  )
+  test.skip(
+    !(await (await request.get('/native-keyboard-available')).json()),
+    'Requires installed XSOverlay modules.',
+  )
   await page.goto('/')
   await page.evaluate(async () => {
     const prefix = '/apps/UserInterface/Default/Keyboard/js/'
     const { createKeyboardState } = await import(`${prefix}keyboard-state.js`)
-    const { createKeyboardSpeechComposer } = await import(`${prefix}keyboard-speech-composer.js`)
-    const { createKeyboardSpeechView } = await import(`${prefix}keyboard-speech-view.js`)
+    const { createKeyboardSpeechComposer } = await import(
+      `${prefix}keyboard-speech-composer.js`
+    )
+    const { createKeyboardSpeechView } = await import(
+      `${prefix}keyboard-speech-view.js`
+    )
     const state = createKeyboardState()
     state.Configuration = { vrChatActive: true, vrChatOscAvailable: true }
     state.VrcComposerDestination = true
@@ -36,16 +46,20 @@ test.beforeEach(async ({ page, request }) => {
     const speech = createKeyboardSpeechComposer({
       state,
       commands: { SendVRChatChatboxText: 'SendVRChatChatboxText' },
-      send: (command: string, json: string) => window.messages.push(`${command}:${json}`),
+      send: (command: string, json: string) =>
+        window.messages.push(`${command}:${json}`),
       releaseKeyboardInputFocus: () => {
-        if (!window.nativeChatbox.deferBlur) document.getElementById('keyboard-voice-input')!.blur()
+        if (!window.nativeChatbox.deferBlur)
+          document.getElementById('keyboard-voice-input')!.blur()
       },
       updateToolbar: () => updateToolbar(),
     })
     const view = createKeyboardSpeechView({
       state,
-      createControl: (id: string) => Object.assign(document.createElement('button'), { id, textContent: id }),
-      bindPress: (button: HTMLButtonElement, callback: () => void) => button.addEventListener('click', callback),
+      createControl: (id: string) =>
+        Object.assign(document.createElement('button'), { id, textContent: id }),
+      bindPress: (button: HTMLButtonElement, callback: () => void) =>
+        button.addEventListener('click', callback),
       bindLocalizedTooltip: () => {},
       isVRChatActive: speech.isVRChatActive,
       isVRChatOscAvailable: speech.isVRChatOscAvailable,
@@ -59,7 +73,9 @@ test.beforeEach(async ({ page, request }) => {
   await page.locator('#keyboard-voice-input').focus()
 })
 
-test('native provisional speech reaches the broadcast bridge without input events', async ({ page }) => {
+test('native provisional speech reaches the broadcast bridge without input events', async ({
+  page,
+}) => {
   await page.evaluate(() => {
     const { speech, state } = window.nativeChatbox
     speech.captureVoiceInsertion()
@@ -68,78 +84,192 @@ test('native provisional speech reaches the broadcast bridge without input event
     speech.applyVoiceTranscript()
   })
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('provisional voice')
-  await expect.poll(() => page.evaluate(() => window.messages.some(message =>
-    message.startsWith('xso-keyboard-ime chatbox ') && JSON.parse(message.slice('xso-keyboard-ime chatbox '.length)).text === 'provisional voice',
-  ))).toBe(true)
+  await expect
+    .poll(() =>
+      page.evaluate(() =>
+        window.messages.some(
+          (message) =>
+            message.startsWith('xso-keyboard-ime chatbox ') &&
+            JSON.parse(message.slice('xso-keyboard-ime chatbox '.length)).text ===
+              'provisional voice',
+        ),
+      ),
+    )
+    .toBe(true)
 })
 
-test('native Enter clears only after success and original overflow rejection remains intact', async ({ page }) => {
+test('native Enter clears only after success and keeps overlength text local', async ({
+  page,
+}) => {
   await page.locator('#keyboard-voice-input').fill('native formal send')
   await page.keyboard.press('Enter')
-  const id = await page.evaluate(() => Number(window.messages.filter(message => message.startsWith('xso-keyboard-ime return ')).at(-1)!.split(' ').at(-1)))
-  await page.evaluate(id => window.__xsoKeyboardIme!.resolveReturn(id, false), id)
+  const id = await page.evaluate(() =>
+    Number(
+      window.messages
+        .filter((message) => message.startsWith('return-request '))
+        .at(-1)!
+        .split(' ')
+        .at(-1),
+    ),
+  )
+  await page.evaluate((id) => window.__xsoKeyboardIme!.resolveReturn(id, false), id)
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('native formal send')
-  await expect(page.locator('#keyboard-voice-input')).toHaveAttribute('aria-busy', 'true')
-  expect(await page.evaluate(() => window.messages.filter(message => message.startsWith('SendVRChatChatboxText:')))).toEqual([
-    'SendVRChatChatboxText:{"text":"native formal send"}',
-  ])
-  await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }))
+  await expect(page.locator('#keyboard-voice-input')).toHaveAttribute(
+    'aria-busy',
+    'true',
+  )
+  expect(
+    await page.evaluate(() =>
+      window.messages.filter((message) => message.startsWith('SendVRChatChatboxText:')),
+    ),
+  ).toEqual(['SendVRChatChatboxText:{"text":"native formal send"}'])
+  await page.evaluate(() =>
+    window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }),
+  )
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('')
   await page.locator('#keyboard-voice-input').fill('a'.repeat(145))
+  await expect(page.getByRole('status')).toHaveText(
+    'VRChat chatbox text must be 144 characters or fewer.',
+  )
   await page.keyboard.press('Enter')
-  const next = await page.evaluate(() => Number(window.messages.filter(message => message.startsWith('xso-keyboard-ime return ')).at(-1)!.split(' ').at(-1)))
-  await page.evaluate(id => window.__xsoKeyboardIme!.resolveReturn(id, false), next)
-  await expect(page.locator('#keyboard-voice-inline-error')).toHaveText('VRChat chatbox text must be 144 characters or fewer.')
+  const next = await page.evaluate(() =>
+    Number(
+      window.messages
+        .filter((message) => message.startsWith('return-request '))
+        .at(-1)!
+        .split(' ')
+        .at(-1),
+    ),
+  )
+  await page.evaluate((id) => window.__xsoKeyboardIme!.resolveReturn(id, false), next)
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('a'.repeat(145))
   await expect(page.locator('#keyboard-voice-input')).toBeFocused()
-  expect(await page.evaluate(() => window.messages.filter(message => message.startsWith('SendVRChatChatboxText:')).length)).toBe(1)
+  expect(
+    await page.evaluate(
+      () =>
+        window.messages.filter((message) =>
+          message.startsWith('SendVRChatChatboxText:'),
+        ).length,
+    ),
+  ).toBe(1)
+})
+
+test('an unsuccessful native send preserves the draft and shows the original failure', async ({ page }) => {
+  const input = page.locator('#keyboard-voice-input')
+  await input.fill('keep this draft')
+  await input.press('Enter')
+  await page.evaluate(() => {
+    const request = window.messages.filter((message) => message.startsWith('return-request ')).at(-1)!
+    window.__xsoKeyboardIme!.resolveReturn(Number(request.split(' ').at(-1)), false)
+  })
+  await expect(input).toHaveAttribute('aria-busy', 'true')
+  const reason = 'The VRChat OSC service is unavailable.'
+  await page.evaluate((message) => {
+    window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: false, message })
+    window.__xsoKeyboardIme!.refreshChatbox(1, false, message)
+  }, reason)
+  await expect(input).toHaveValue('keep this draft')
+  await expect(input).toBeFocused()
+  await expect(page.locator('#keyboard-ime-notice')).toHaveText(reason)
+  await input.fill('edited draft')
+  await expect(page.locator('#keyboard-ime-notice')).toHaveCount(0)
 })
 
 for (const refreshFirst of [true, false]) {
-  test(`successful send stays inactive before delayed native blur (refresh first: ${refreshFirst})`, async ({ page }) => {
-    await page.evaluate(() => { window.nativeChatbox.deferBlur = true })
+  test(`successful send stays inactive before delayed native blur (refresh first: ${refreshFirst})`, async ({
+    page,
+  }) => {
+    await page.evaluate(() => {
+      window.nativeChatbox.deferBlur = true
+    })
     await page.locator('#keyboard-voice-input').fill('formal send')
     await page.keyboard.press('Enter')
     await page.evaluate(() => {
-      const id = Number(window.messages.filter(message => message.startsWith('xso-keyboard-ime return ')).at(-1)!.split(' ').at(-1))
+      const id = Number(
+        window.messages
+          .filter((message) => message.startsWith('return-request '))
+          .at(-1)!
+          .split(' ')
+          .at(-1),
+      )
       window.__xsoKeyboardIme!.resolveReturn(id, false)
     })
-    await expect(page.locator('#keyboard-voice-input')).toHaveAttribute('aria-busy', 'true')
-    await page.evaluate(async refreshFirst => {
+    await expect(page.locator('#keyboard-voice-input')).toHaveAttribute(
+      'aria-busy',
+      'true',
+    )
+    await page.evaluate(async (refreshFirst) => {
       if (refreshFirst) window.__xsoKeyboardIme!.refreshChatbox(1, true)
       window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true })
-      await new Promise(resolve => queueMicrotask(() => resolve(null)))
+      await new Promise((resolve) => queueMicrotask(() => resolve(null)))
       if (!refreshFirst) window.__xsoKeyboardIme!.refreshChatbox(1, true)
     }, refreshFirst)
     await expect(page.locator('#keyboard-voice-input')).toBeFocused()
     await page.locator('#keyboard-voice-input').fill('input before native blur')
     await page.evaluate(() => window.__xsoKeyboardIme!.refreshChatbox(1))
-    await expect.poll(() => page.evaluate(() => {
-      const snapshots = window.messages
-        .filter(message => message.startsWith('xso-keyboard-ime chatbox '))
-        .map(message => JSON.parse(message.slice('xso-keyboard-ime chatbox '.length)))
-        .filter(state => state.revision === 1)
-      return snapshots.length > 0 && snapshots.every(state => !state.active)
-        && snapshots.at(-1).text === 'input before native blur'
-    })).toBe(true)
+    await expect
+      .poll(() =>
+        page.evaluate(() => {
+          const snapshots = window.messages
+            .filter((message) => message.startsWith('xso-keyboard-ime chatbox '))
+            .map((message) =>
+              JSON.parse(message.slice('xso-keyboard-ime chatbox '.length)),
+            )
+            .filter((state) => state.revision === 1)
+          return (
+            snapshots.length > 0 &&
+            snapshots.every((state) => !state.active) &&
+            snapshots.at(-1).text === 'input before native blur'
+          )
+        }),
+      )
+      .toBe(true)
 
     // Programmatic focus and toolbar updates do not begin another edit.
     await page.evaluate(() => {
       const api = window.__xsoKeyboardIme!
       api.bindFocus('chatbox-test', 1, api.focusDocument)
-      api.applyFocus({ document: 'chatbox-test', revision: 1, request: 0, kind: 'clear' })
-      api.applyFocus({ document: 'chatbox-test', revision: 1, request: 0, kind: 'open' })
+      api.applyFocus({
+        document: 'chatbox-test',
+        revision: 1,
+        request: 0,
+        kind: 'clear',
+      })
+      api.applyFocus({
+        document: 'chatbox-test',
+        revision: 1,
+        request: 0,
+        kind: 'open',
+      })
       document.getElementById('keyboard-voice-input')!.focus()
       api.refreshChatbox(1)
     })
-    await expect.poll(() => page.evaluate(() => window.messages
-      .filter(message => message.startsWith('xso-keyboard-ime chatbox '))
-      .map(message => JSON.parse(message.slice('xso-keyboard-ime chatbox '.length)))
-      .at(-1)?.active)).toBe(false)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            window.messages
+              .filter((message) => message.startsWith('xso-keyboard-ime chatbox '))
+              .map((message) =>
+                JSON.parse(message.slice('xso-keyboard-ime chatbox '.length)),
+              )
+              .at(-1)?.active,
+        ),
+      )
+      .toBe(false)
     await page.locator('#keyboard-voice-input').click()
-    await expect.poll(() => page.evaluate(() => window.messages
-      .filter(message => message.startsWith('xso-keyboard-ime chatbox '))
-      .map(message => JSON.parse(message.slice('xso-keyboard-ime chatbox '.length)))
-      .at(-1)?.active)).toBe(true)
+    await expect
+      .poll(() =>
+        page.evaluate(
+          () =>
+            window.messages
+              .filter((message) => message.startsWith('xso-keyboard-ime chatbox '))
+              .map((message) =>
+                JSON.parse(message.slice('xso-keyboard-ime chatbox '.length)),
+              )
+              .at(-1)?.active,
+        ),
+      )
+      .toBe(true)
   })
 }

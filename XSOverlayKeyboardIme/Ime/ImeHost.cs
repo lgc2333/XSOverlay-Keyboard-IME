@@ -25,7 +25,7 @@ namespace XSOverlayKeyboardIme.Ime
         internal Action<string, FocusTicket, bool> FocusChanged;
 
         private readonly Action<string, Action<bool>> _onCommitted;
-        internal Action<string, bool, Action<bool>> NativeKey;
+        internal Action<int, bool, Action<bool>> NativeKey;
         private readonly PageOperationQueue _pageOperations;
         private readonly Dictionary<int, bool> _browserKeys = new Dictionary<int, bool>();
         private readonly Action<CompositionView> _onView;
@@ -115,7 +115,7 @@ namespace XSOverlayKeyboardIme.Ime
         }
 
         /// <summary>
-        /// Takes a page key when this plugin owns it. Called on Unity's main thread; a
+        /// Takes a page key when this plugin owns it. Called on XSOverlay's main thread; a
         /// true answer suppresses the page's own handling.
         /// </summary>
         internal bool TryAcceptKey(
@@ -174,7 +174,7 @@ namespace XSOverlayKeyboardIme.Ime
                 _window?.Post(() => PressSwitch(owner.Value));
         }
 
-        /// <summary>Called on Unity's main thread; the page reads it through the host. See ADR 0035.</summary>
+        /// <summary>Called on XSOverlay's main thread; the page reads it through the host. See ADR 0035.</summary>
         internal void SetComposerActive(bool active)
         {
             // Status reports and automatic focus never grant admission. See ADR 0060.
@@ -347,7 +347,7 @@ namespace XSOverlayKeyboardIme.Ime
             }
         }
 
-        /// <summary>Asks for the IME at this index. Called on Unity's main thread. See ADR 0039.</summary>
+        /// <summary>Asks for the IME at this index. Called on XSOverlay's main thread. See ADR 0039.</summary>
         internal void RequestProfile(int index)
         {
             HostWindow window = _window;
@@ -699,13 +699,13 @@ namespace XSOverlayKeyboardIme.Ime
                 _browserKeys.Remove(key);
             if (browser)
             {
-                if (NativeKeyName.TryRead(key, out string name))
+                if (NativeKeyRoute.CanRelay(key))
                     QueuePageOperation(done =>
                     {
                         if (NativeKey == null)
                             done(false);
                         else
-                            NativeKey(name, up, done);
+                            NativeKey(key, up, done);
                     });
                 return true;
             }

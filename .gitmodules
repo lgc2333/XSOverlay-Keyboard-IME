@@ -4,3 +4,6 @@
 [submodule "native/IngameIME-Common"]
 	path = native/IngameIME-Common
 	url = https://github.com/Windmill-City/IngameIME-Common.git
+[submodule "loader/BepInEx"]
+	path = loader/BepInEx
+	url = https://github.com/lgc2333/BepInEx-XSOverlay.git

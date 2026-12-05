@@ -1,6 +1,7 @@
 import { nativeKeyOperations } from './native-key-operation'
 import { createCandidateBar } from './candidate-bar'
 import { observeChatbox } from './chatbox'
+import { createComposerNotice } from './composer-notice'
 import { installComposerSubmit } from './composer-submit'
 import { routeComposerReturn } from './composer-return'
 import {
@@ -12,27 +13,21 @@ import {
   setImeComposing,
   showPreedit,
 } from './composer'
-import type {
-  ComposerStateView,
-  CompositionView,
-  SwitchIconView,
-} from './ime-view'
-import { announceReady, requestCancel } from './native-bridge'
+import type { ComposerStateView, CompositionView, SwitchIconView } from './ime-view'
+import { requestCancel } from './native-bridge'
 import { createSwitchKey } from './switch-key'
 import { installComposerAdmission } from './composer-admission'
 import { hasComposerFocus, releaseComposerFocus } from './composer-focus'
 
-/**
- * Entry point of the injected script. The keyboard page imports it for its side
- * effect: publish the plugin API, then announce that the page is patched. Injecting
- * twice is harmless, so the script guards the install instead of each call.
- */
-function install(): void {
+export function installKeyboardIme(): void {
+  if (window.__xsoKeyboardIme != null) return
   const bar = createCandidateBar()
-  const chatbox = observeChatbox(committedComposerText)
+  const notice = createComposerNotice()
+  const chatbox = observeChatbox(committedComposerText, notice.setOverflow, notice.setSubmitFailed)
   const switchKey = createSwitchKey(chatbox.beginSwitch)
-  const submit = installComposerSubmit()
-  const returnRouting = routeComposerReturn(submit.defer)
+  const submit = installComposerSubmit(notice.setSubmitFailed)
+  const nativeOperations = nativeKeyOperations()
+  const returnRouting = routeComposerReturn(submit.defer, nativeOperations.isRelayed)
   const refreshChatbox = chatbox.refresh
   keepComposerFocus((active) => {
     if (!active) {
@@ -47,7 +42,6 @@ function install(): void {
     bar.render(null)
     requestCancel()
   })
-  const nativeOperations = nativeKeyOperations()
   const admission = installComposerAdmission((restored) => {
     nativeOperations.cancelNativeKey()
     returnRouting.cancel()
@@ -66,7 +60,8 @@ function install(): void {
     setKeyboardFormat: switchKey.setKeyboardFormat,
     resolveReturn: returnRouting.resolve,
     playReturnSound: returnRouting.sound,
-    insertText: (text: string) => hasComposerFocus() ? insertText(text) : 'focus-lost',
+    insertText: (text: string) =>
+      hasComposerFocus() ? insertText(text) : 'focus-lost',
     showComposition: (view: CompositionView) => {
       if (!hasComposerFocus()) {
         setImeComposing(false)
@@ -92,14 +87,4 @@ function install(): void {
       chatbox.endSwitch()
     },
   }
-
-  if (!announceReady()) {
-    console.warn(
-      '[xso-ime] the Vuplex message host is missing; the plugin cannot see this page',
-    )
-  }
-}
-
-if (window.__xsoKeyboardIme == null) {
-  install()
 }

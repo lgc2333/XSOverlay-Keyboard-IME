@@ -1,204 +1,113 @@
 #requires -Version 7
 <#
 .SYNOPSIS
-Builds the release archives: the plugin alone, and the plugin with BepInEx.
-
-.DESCRIPTION
-Writes two files into dist/:
-
-- XSOverlayKeyboardIme-<version>.zip carries the plugin and its licences.
-- XSOverlayKeyboardIme-<version>+BepInEx.zip adds BepInEx 5.4.23.6 x64.
-
-Both extract into the XSOverlay folder, and the plugin lands in the same
-BepInEx/plugins/XSOverlayKeyboardIme/ folder.
+Builds the standalone and bundled XSOverlay Keyboard IME archives.
 #>
 [CmdletBinding()]
 param(
-    # Build configuration of the plugin and the native library.
     [ValidateSet('Debug', 'Release')]
     [string]$Configuration = 'Release',
 
-    # XSOverlay folder. Defaults to the GameDir the plugin project builds against.
     [string]$GameDir,
-
-    # Folder that receives the archives, relative to the repository root.
-    [string]$OutputDir = 'dist',
-
-    # Reuses the existing build output instead of rebuilding it.
-    [switch]$SkipBuild,
-
-    # BepInEx release archive to pack. Defaults to the cached download, fetched when missing.
-    [string]$BepInExArchive
+    [string]$LoaderArchive,
+    [ValidatePattern('^[0-9A-Fa-f]{64}$')][string]$LoaderSha256,
+    [string]$RuntimeArchive,
+    [string]$OutputDir = 'dist'
 )
 
 $ErrorActionPreference = 'Stop'
-
-# Pinned: the bundle must carry the exact loader the plugin was verified on.
-$bepinexVersion = '5.4.23.6'
-$bepinexUrl = "https://github.com/BepInEx/BepInEx/releases/download/v$bepinexVersion/BepInEx_win_x64_$bepinexVersion.zip"
-$bepinexSha256 = '6c57a714a892efb4e9e1fef63d608a3391f30ec984031c465404e4ee381a0755'
-
 $repo = Split-Path -Parent $PSScriptRoot
 $pluginName = 'XSOverlayKeyboardIme'
 $pluginProject = Join-Path $repo "$pluginName/$pluginName.csproj"
 $pluginFolder = "BepInEx/plugins/$pluginName"
+$application = 'Modules/ApplicationCore'
+$properties = ([xml](Get-Content -LiteralPath $pluginProject -Encoding UTF8 -Raw)).Project.PropertyGroup
+if (!$GameDir) { $GameDir = $properties.GameDir.InnerText }
+$game = (Resolve-Path -LiteralPath ([IO.Path]::GetFullPath($GameDir, $repo))).Path
+$output = (New-Item -ItemType Directory -Force -Path ([IO.Path]::GetFullPath($OutputDir, $repo))).FullName
 
-function Assert-Step($name, $exitCode) {
-    if ($exitCode -ne 0) {
-        throw "$name failed ($exitCode)"
-    }
+if ($LoaderArchive) {
+    if ($RuntimeArchive) { throw 'Use -RuntimeArchive when building the loader from source.' }
+    $LoaderArchive = [IO.Path]::GetFullPath($LoaderArchive, $repo)
+}
+else {
+    if ($LoaderSha256) { throw 'Pass -LoaderArchive with -LoaderSha256.' }
+    $loaderPack = Join-Path $repo 'loader/BepInEx/pack-xsoverlay.ps1'
+    $arguments = @{ GameDirectory = $game; OutputDirectory = $output }
+    if ($RuntimeArchive) { $arguments.RuntimeArchive = [IO.Path]::GetFullPath($RuntimeArchive, $repo) }
+    $LoaderArchive = (& $loaderPack @arguments).FullName
 }
 
-function Resolve-RepositoryPath($path) {
-    if ([IO.Path]::IsPathRooted($path)) {
-        return $path
-    }
-
-    return Join-Path $repo $path
+$staging = (New-Item -ItemType Directory -Force -Path (Join-Path $repo 'temp/pack')).FullName
+$work = (New-Item -ItemType Directory -Path (Join-Path $staging ([Guid]::NewGuid().ToString('N')))).FullName
+# Use one archive snapshot for compilation and packaging, even if the caller replaces its input file.
+$snapshot = Join-Path $work 'loader.zip'
+Copy-Item -LiteralPath $LoaderArchive -Destination $snapshot
+$archiveHash = (Get-FileHash -LiteralPath $snapshot).Hash
+if ($LoaderSha256 -and $archiveHash -ne $LoaderSha256) { throw 'The loader archive SHA-256 does not match.' }
+Write-Host "Loader archive: $LoaderArchive (SHA-256 $archiveHash)"
+$bundle = Join-Path $work 'bundle'
+Expand-Archive -LiteralPath $snapshot -DestinationPath $bundle
+$bundleApp = Join-Path $bundle $application
+$loaderCore = Join-Path $bundleApp 'BepInEx/core'
+foreach ($name in 'BepInEx.Core.dll', 'BepInEx.NET.Common.dll', '0Harmony.dll', 'XSOverlayCompatibility.json') {
+    if (!(Test-Path -LiteralPath (Join-Path $loaderCore $name) -PathType Leaf)) { throw "The loader archive is missing $name." }
 }
-
-function Get-ProjectProperty($name) {
-    $match = Select-Xml -Path $pluginProject -XPath "Project/PropertyGroup/$name" | Select-Object -First 1
-    if (-not $match) {
-        throw "no <$name> in $pluginProject"
-    }
-
-    return $match.Node.InnerText
+$manifestName = 'XSOverlay.App.deps.json'
+$configName = 'XSOverlay.App.runtimeconfig.json'
+$loaderManifest = Get-Content -LiteralPath (Join-Path $bundleApp $manifestName) -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+$gameManifest = Get-Content -LiteralPath (Join-Path (Join-Path $game $application) $manifestName) -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+$loaderBuild = @($loaderManifest.libraries.Keys | Where-Object { $_ -like 'XSOverlay.Settings/*' }) -join ', '
+$gameBuild = @($gameManifest.libraries.Keys | Where-Object { $_ -like 'XSOverlay.Settings/*' }) -join ', '
+$loaderConfig = Get-Content -LiteralPath (Join-Path $bundleApp $configName) -Raw -Encoding UTF8 | ConvertFrom-Json -AsHashtable
+if (!$gameBuild -or $loaderBuild -ne $gameBuild -or $loaderManifest.runtimeTarget.name -ne $gameManifest.runtimeTarget.name) {
+    throw "The loader archive targets $loaderBuild, but the build references use $gameBuild."
 }
-
-function Resolve-BepInExArchive($given) {
-    $archive = if ($given) { Resolve-RepositoryPath $given } else { Join-Path $repo "temp/downloads/BepInEx_win_x64_$bepinexVersion.zip" }
-
-    if (Test-Path $archive) {
-        Write-Host "using $archive"
-    }
-    else {
-        Write-Host "downloading $bepinexUrl"
-        New-Item -ItemType Directory -Force (Split-Path -Parent $archive) | Out-Null
-        $download = @{ Uri = $bepinexUrl; OutFile = $archive; TimeoutSec = 120 }
-        if ($env:HTTPS_PROXY) {
-            $download.Proxy = $env:HTTPS_PROXY
-        }
-        Invoke-WebRequest @download
-    }
-
-    $hash = (Get-FileHash $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-    if ($hash -ne $bepinexSha256) {
-        throw "$archive is not BepInEx $bepinexVersion for win x64; its SHA256 is $hash"
-    }
-
-    return $archive
+$hook = $loaderConfig.runtimeOptions.configProperties.STARTUP_HOOKS
+if ($hook -isnot [string] -or $hook -notmatch '^[A-Za-z0-9.]+$') {
+    throw 'The loader archive must register its startup hook by assembly name.'
 }
-
-# The plugin loads the native library from its own folder, so both files travel together.
-# The licences travel with them: IngameIME.dll is distributed under the LGPL 2.1.
-function Copy-PluginFiles($destination) {
-    New-Item -ItemType Directory -Force $destination | Out-Null
-    Copy-Item $pluginDll, $nativeDll -Destination $destination
-    Copy-Item (Join-Path $repo 'LICENSE') -Destination $destination
-    Copy-Item (Join-Path $repo 'THIRD-PARTY-NOTICES.md') -Destination $destination
-    Copy-Item (Join-Path $repo 'native/LICENSE-LGPL-2.1.txt') -Destination (Join-Path $destination 'LICENSE-LGPL-2.1.txt')
+$hookFile = "$hook.dll"
+$hookPaths = @($loaderManifest.targets[$loaderManifest.runtimeTarget.name].Values | ForEach-Object {
+    if ($_.runtime -and $_.runtime.Contains($hookFile)) { $_.runtime[$hookFile].localPath }
+} | Where-Object { $_ })
+if ($hookPaths.Count -ne 1 -or $hookPaths[0] -ne "BepInEx/core/$hookFile" -or !(Test-Path -LiteralPath (Join-Path $loaderCore $hookFile) -PathType Leaf)) {
+    throw 'The loader archive must register the portable XSOverlay startup hook.'
 }
+$combinedPlugin = Join-Path $bundleApp $pluginFolder
+if (Test-Path -LiteralPath $combinedPlugin) { throw 'The loader archive already contains the IME plugin.' }
 
-function New-Archive($staging, $zipPath, $required) {
-    if (Test-Path $zipPath) {
-        Remove-Item $zipPath
-    }
-    [IO.Compression.ZipFile]::CreateFromDirectory($staging, $zipPath, [IO.Compression.CompressionLevel]::Optimal, $false)
+& pnpm --dir (Join-Path $repo 'web') build
+if ($LASTEXITCODE -ne 0) { throw "The page script build failed ($LASTEXITCODE)." }
+& pwsh -NoProfile -File (Join-Path $repo 'native/build.ps1') -Configuration $Configuration
+if ($LASTEXITCODE -ne 0) { throw "The native library build failed ($LASTEXITCODE)." }
+& dotnet build $pluginProject -c $Configuration "-p:GameDir=$game" "-p:LoaderDir=$loaderCore"
+if ($LASTEXITCODE -ne 0) { throw "The plugin build failed ($LASTEXITCODE)." }
 
-    # Read the archive back: a package is only usable when every entry survived packing.
-    $entryNames = @()
-    $zip = [IO.Compression.ZipFile]::OpenRead($zipPath)
-    try {
-        $entryNames = $zip.Entries | ForEach-Object { $_.FullName }
-    }
-    finally {
-        $zip.Dispose()
-    }
-
-    foreach ($name in $required) {
-        if ($entryNames -notcontains $name) {
-            throw "$zipPath has no $name"
-        }
-    }
-    if ($entryNames | Where-Object { $_ -like '*\*' }) {
-        throw "$zipPath holds backslash entry names, which some extractors misread"
-    }
-
-    Write-Host ("packed {0} ({1:N0} KiB, {2} files)" -f $zipPath, ((Get-Item $zipPath).Length / 1KB), $entryNames.Count)
+$pluginOnly = Join-Path $work 'plugin'
+$pluginStage = (New-Item -ItemType Directory -Force -Path (Join-Path $pluginOnly $pluginFolder)).FullName
+$files = [ordered]@{
+    "$pluginName.dll"        = "$pluginName/bin/$Configuration/$($properties.TargetFramework)/$pluginName.dll"
+    'IngameIME.dll'          = "native/build/$Configuration/IngameIME.dll"
+    'LICENSE'                = 'LICENSE'
+    'LICENSE-LGPL-2.1.txt'   = 'native/LICENSE-LGPL-2.1.txt'
+    'THIRD-PARTY-NOTICES.md' = 'THIRD-PARTY-NOTICES.md'
 }
-
-function Reset-Staging($path) {
-    if (Test-Path $path) {
-        Remove-Item $path -Recurse -Force
-    }
-
-    return $path
+foreach ($file in $files.GetEnumerator()) {
+    Copy-Item -LiteralPath (Join-Path $repo $file.Value) -Destination (Join-Path $pluginStage $file.Key)
 }
+$null = New-Item -ItemType Directory -Force -Path (Split-Path -Parent $combinedPlugin)
+Copy-Item -LiteralPath $pluginStage -Destination $combinedPlugin -Recurse
 
-# The page bundle is embedded in the plugin DLL, so it is a build input.
-if (-not $SkipBuild) {
-    # One default, kept in the project that applies it.
-    if (-not $GameDir) {
-        $GameDir = Get-ProjectProperty 'GameDir'
-    }
-
-    $managed = Join-Path $GameDir 'XSOverlay_Data/Managed'
-    if (-not (Test-Path $managed)) {
-        throw "no XSOverlay managed assemblies in $managed"
-    }
-
-    & pnpm --dir (Join-Path $repo 'web') build
-    Assert-Step 'the page script build' $LASTEXITCODE
-
-    & pwsh -NoProfile -File (Join-Path $repo 'native/build.ps1') -Configuration $Configuration
-    Assert-Step 'the native library build' $LASTEXITCODE
-
-    & dotnet build $pluginProject -c $Configuration "-p:GameDir=$GameDir"
-    Assert-Step 'the plugin build' $LASTEXITCODE
+$archives = [ordered]@{
+    "$pluginName-$($properties.Version).zip"          = $pluginOnly
+    "$pluginName-$($properties.Version)+BepInEx.zip" = $bundle
 }
-$pluginDll = Join-Path $repo "$pluginName/bin/$Configuration/netstandard2.1/$pluginName.dll"
-$nativeDll = Join-Path $repo "native/build/$Configuration/IngameIME.dll"
-
-foreach ($artifact in $pluginDll, $nativeDll) {
-    if (-not (Test-Path $artifact)) {
-        throw "$artifact is missing; drop -SkipBuild or build it first"
-    }
+foreach ($archive in $archives.GetEnumerator()) {
+    [IO.Compression.ZipFile]::CreateFromDirectory($archive.Value, (Join-Path $work $archive.Key), [IO.Compression.CompressionLevel]::Optimal, $false)
 }
-
-$version = Get-ProjectProperty 'Version'
-$archive = Resolve-BepInExArchive $BepInExArchive
-
-$outputRoot = Resolve-RepositoryPath $OutputDir
-New-Item -ItemType Directory -Force $outputRoot | Out-Null
-
-$packaged = @(
-    "$pluginFolder/$pluginName.dll",
-    "$pluginFolder/IngameIME.dll",
-    "$pluginFolder/LICENSE",
-    "$pluginFolder/LICENSE-LGPL-2.1.txt",
-    "$pluginFolder/THIRD-PARTY-NOTICES.md"
-)
-
-# Plugin only: a user who already runs BepInEx needs these files alone.
-$staging = Reset-Staging (Join-Path $outputRoot 'staging-plugin')
-Copy-PluginFiles (Join-Path $staging $pluginFolder)
-New-Archive $staging (Join-Path $outputRoot "$pluginName-$version.zip") $packaged
-Remove-Item $staging -Recurse -Force
-
-# With the loader: everything the game folder needs, for a user who has no BepInEx.
-$staging = Reset-Staging (Join-Path $outputRoot 'staging-bundle')
-Expand-Archive -Path $archive -DestinationPath $staging
-Copy-PluginFiles (Join-Path $staging $pluginFolder)
-New-Archive $staging (Join-Path $outputRoot "$pluginName-$version+BepInEx.zip") ($packaged + @(
-        'winhttp.dll',
-        'doorstop_config.ini',
-        '.doorstop_version',
-        'BepInEx/core/BepInEx.dll',
-        'BepInEx/core/BepInEx.Preloader.dll'
-    ))
-Remove-Item $staging -Recurse -Force
-
-Write-Host ''
-Write-Host 'extract either archive into the XSOverlay folder (Steam > XSOverlay > Manage > Browse local files)'
-Write-Host "the plugin lands in $pluginFolder"
+foreach ($name in $archives.Keys) {
+    $destination = Join-Path $output $name
+    [IO.File]::Move((Join-Path $work $name), $destination, $true)
+    Write-Output $destination
+}

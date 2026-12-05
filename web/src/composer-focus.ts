@@ -1,10 +1,7 @@
-import { reportComposerActive } from './native-bridge'
-
 const ComposerId = 'keyboard-voice-input'
 
 let focused: HTMLInputElement | null = null
-let viewActive = !document.hidden
-let reportedActive = false
+let viewActive = false
 let localActive = false
 
 /** Forget the rebuild basis before blur callbacks can observe it. */
@@ -29,6 +26,7 @@ export function observeComposerFocus(
   onActiveChange: (active: boolean) => void,
   onRebuilt: (composer: HTMLInputElement) => void,
 ): void {
+  viewActive = !document.hidden
   focused = hasComposerFocus() ? findComposer() : null
 
   function applyActive(active: boolean): void {
@@ -42,10 +40,6 @@ export function observeComposerFocus(
     const active = hasComposerFocus()
     focused = active ? findComposer() : null
     applyActive(active)
-    if (active !== reportedActive) {
-      reportedActive = active
-      reportComposerActive(active)
-    }
   }
 
   function reportActiveLater(): void {

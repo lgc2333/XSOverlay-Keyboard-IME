@@ -44,7 +44,7 @@ namespace XSOverlayKeyboardIme.Ime
             _ime.Committed += HandleCommit;
         }
 
-        /// <summary>Read on Unity's main thread: a live composition means these keys belong to the IME.</summary>
+        /// <summary>Read on XSOverlay's main thread: a live composition means these keys belong to the IME.</summary>
         internal bool Composing
         {
             get { return _ime.Composing; }

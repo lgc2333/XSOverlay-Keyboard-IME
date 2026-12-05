@@ -1,105 +1,91 @@
 using System;
+using System.Collections.Generic;
+using System.Numerics;
+using System.Reflection;
+using System.Reflection.Emit;
 using System.Runtime.CompilerServices;
 using HarmonyLib;
-using UnityEngine;
-using Vuplex.WebView;
-using XSOverlay;
-using XSOverlayKeyboardIme.Diagnostics;
+using XSOverlay.Overlays.Content.Browser;
+using XSOverlay.Overlays.Interaction;
+using XSOverlay.Platform;
+using XSOverlay.XR;
 using XSOverlayKeyboardIme.Page;
 
-namespace XSOverlayKeyboardIme.Game.Patches
+namespace XSOverlayKeyboardIme.Game.Patches;
+
+[HarmonyPatch(typeof(ControllerPointer), nameof(ControllerPointer.Update))]
+internal static class CandidateScrollPatch
 {
-    /// <summary>Uses each ray's horizontal axis over the candidate bar. See ADR 0043.</summary>
-    [HarmonyPatch(typeof(Raycaster), "HandleScrolling")]
-    internal static class CandidateScrollPatch
+    private static readonly AccessTools.FieldRef<ControllerPointer, Vector2> Cursor = AccessTools.FieldRefAccess<
+        ControllerPointer,
+        Vector2
+    >("currentUv");
+    private static readonly ConditionalWeakTable<ScrollMotion, CandidateTarget> Targets = new();
+
+    private static IEnumerable<CodeInstruction> Transpiler(IEnumerable<CodeInstruction> instructions)
     {
-        private static readonly AccessTools.FieldRef<Raycaster, MouseInputDevice> Input = AccessTools.FieldRefAccess<
-            Raycaster,
-            MouseInputDevice
-        >("InputDevice");
-        private static readonly AccessTools.FieldRef<Raycaster, Vector2> Cursor = AccessTools.FieldRefAccess<
-            Raycaster,
-            Vector2
-        >("CursorUVNormalized");
-        private static readonly Action<Raycaster> Reset = AccessTools.MethodDelegate<Action<Raycaster>>(
-            AccessTools.Method(typeof(Raycaster), "ResetScrollState")
+        var sample = AccessTools.DeclaredMethod(typeof(ScrollMotion), nameof(ScrollMotion.Sample));
+        var value = AccessTools.PropertyGetter(typeof(ActionValue), nameof(ActionValue.Value));
+        var code = new List<CodeInstruction>(instructions);
+        int call = code.FindIndex(instruction => instruction.Calls(sample));
+        if (call < 0 || code.FindIndex(call + 1, instruction => instruction.Calls(sample)) >= 0)
+            throw new InvalidOperationException("The controller scroll sampler was not found at a unique call site.");
+
+        // The native sample reads Y from the ActionValue local. Pass that same value to the adapter.
+        int axis = code.FindLastIndex(call - 1, instruction => instruction.Calls(value));
+        if (axis <= 0 || !(code[axis - 1].opcode == OpCodes.Ldloca || code[axis - 1].opcode == OpCodes.Ldloca_S))
+            throw new InvalidOperationException("The controller scroll action value was not found.");
+
+        var loadPointer = new CodeInstruction(OpCodes.Ldarg_0);
+        loadPointer.labels.AddRange(code[call].labels);
+        loadPointer.blocks.AddRange(code[call].blocks);
+        code[call] = new CodeInstruction(
+            OpCodes.Call,
+            AccessTools.DeclaredMethod(typeof(CandidateScrollPatch), nameof(Sample))
         );
-        private static readonly Func<Unity_Overlay, bool> CanInteract = AccessTools.MethodDelegate<
-            Func<Unity_Overlay, bool>
-        >(AccessTools.Method(typeof(Raycaster), "CanInteractWithOverlay"));
-        private static readonly Func<float, float, float, float, float> UpdateVelocity = AccessTools.MethodDelegate<
-            Func<float, float, float, float, float>
-        >(AccessTools.Method(typeof(Raycaster), "UpdateScrollVelocity"));
-        private static readonly ConditionalWeakTable<Raycaster, Motion> Motions =
-            new ConditionalWeakTable<Raycaster, Motion>();
+        var loadAction = code[axis - 1];
+        code.InsertRange(call, [loadPointer, new CodeInstruction(loadAction.opcode, loadAction.operand)]);
+        return code;
+    }
 
-        [HarmonyPrefix]
-        private static bool Prefix(Raycaster __instance)
+    private static int Sample(
+        ScrollMotion motion,
+        float vertical,
+        float speed,
+        float delta,
+        bool desktop,
+        ControllerPointer pointer,
+        in ActionValue action
+    )
+    {
+        var area = KeyboardPage.ScrollArea;
+        var browser = pointer.Hovered as BrowserOverlay;
+        var target = Targets.GetValue(motion, static _ => new CandidateTarget());
+        var inCandidates =
+            area != null
+            && browser is { IsKeyboard: true, FrameWidth: > 0, FrameHeight: > 0 }
+            && area.Contains(Cursor(pointer));
+        var current = inCandidates ? browser : null;
+        if (!ReferenceEquals(target.Browser, current))
         {
-            Motion motion = Motions.GetValue(__instance, _ => new Motion());
-            MouseInputDevice input = Input(__instance);
-            Unity_Overlay overlay = __instance.HoveringOverlay;
-            Vector2 cursor = Cursor(__instance);
-            IWebView page = KeyboardOverlayScope.FindPage();
-            CandidateScrollArea area = KeyboardPage.ScrollAreaFor(page);
-            if (
-                area == null
-                || overlay != Overlay_Manager.Instance?.Keyboard_Overlay
-                || !CanInteract(overlay)
-                || input == null
-                || !input.isActiveAndEnabled
-                || !__instance.IsActiveRaycaster
-                || overlay.IsHeld
-                || overlay.IsLocked
-                || overlay.IsBeingScaled
-                || input.ScaleGracePeriodActive
-                || overlay.OverlayWebView?.IsResolutionUpdatePending == true
-                || !area.Contains(cursor.x, cursor.y)
-            )
-            {
-                motion.Clear();
-                return true;
-            }
-
-            // The native handler reads only Y and retains momentum; neither may leak into this bar.
-            Reset(__instance);
-            try
-            {
-                if (!ReferenceEquals(motion.Page, page))
-                    motion.Clear();
-                motion.Page = page;
-                float elapsed = Mathf.Clamp(Time.deltaTime, 0, 0.05f);
-                float axis = Mathf.Clamp(input.Scroll.GetAxis(input.InputSource).x, -1, 1);
-                float strength = Mathf.Abs(axis) <= 0.1f ? 0 : Mathf.Sign(axis) * (Mathf.Abs(axis) - 0.1f) / 0.9f;
-                float maximum = 4000 * Mathf.Clamp01(XSettingsManager.Instance.Settings.ScrollSpeed);
-                float previous = Mathf.Clamp(motion.Velocity, -maximum, maximum);
-                motion.Velocity = UpdateVelocity(previous, strength * maximum, maximum, elapsed);
-                motion.Pixels += (previous + motion.Velocity) * 0.5f * elapsed;
-                int pixels = (int)motion.Pixels;
-                motion.Pixels -= pixels;
-                if (pixels != 0)
-                    page.Scroll(page.PointToNormalized(pixels, 0), new Vector2(area.ScrollX, area.ScrollY));
-            }
-            catch (Exception exception)
-            {
-                motion.Clear();
-                HostLog.Warn("candidate scrolling failed: " + exception.Message);
-            }
-            return false;
+            motion.Reset();
+            target.Browser = current;
         }
+        if (!inCandidates)
+            return motion.Sample(vertical, speed, delta, desktop);
 
-        private sealed class Motion
+        int pixels = motion.Sample(action.Active ? action.Value.X : 0f, speed, delta, desktop: false);
+        if (pixels != 0)
         {
-            public IWebView Page;
-            public float Velocity;
-            public float Pixels;
-
-            public void Clear()
-            {
-                Page = null;
-                Velocity = 0;
-                Pixels = 0;
-            }
+            var x = Math.Clamp((int)(area.ScrollX * browser.FrameWidth), 0, browser.FrameWidth - 1);
+            var y = Math.Clamp((int)(area.ScrollY * browser.FrameHeight), 0, browser.FrameHeight - 1);
+            browser.Input.Mouse(MouseAction.Wheel, x, y, MouseButton.Left, 1, pixels, 0);
         }
+        return 0;
+    }
+
+    private sealed class CandidateTarget
+    {
+        internal BrowserOverlay Browser;
     }
 }

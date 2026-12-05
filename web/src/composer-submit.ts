@@ -2,7 +2,6 @@ import { hasComposerFocus } from './composer-focus'
 import { requestSubmit } from './native-bridge'
 
 const SendButtonId = 'keyboard-voice-send'
-const SubmitError = 'Send failed. Try again.'
 
 interface DeferredComposerSubmit {
   replay: () => void
@@ -13,10 +12,9 @@ interface DeferredComposerSubmit {
 export type DeferComposerSubmit = (submission: DeferredComposerSubmit) => boolean
 
 /** Defers the page's own send action until the host has restored its old target. */
-export function installComposerSubmit() {
+export function installComposerSubmit(showFailure: (active: boolean) => void) {
   let pending: DeferredComposerSubmit | null = null
   let replaying = false
-  let restoreError: (() => void) | null = null
 
   const defer: DeferComposerSubmit = (submission) => {
     if (pending != null || !hasComposerFocus()) return false
@@ -74,38 +72,9 @@ export function installComposerSubmit() {
     event.stopImmediatePropagation()
   }
 
-  function showError(): void {
-    const error = document.getElementById('keyboard-voice-inline-error')
-    if (!(error instanceof HTMLElement)) return
-    const wrap = document.getElementById('keyboard-composer-wrap')
-    if (restoreError == null) {
-      const text = error.textContent ?? ''
-      const title = error.title
-      const hidden = error.hidden
-      const hadError = wrap?.classList.contains('voice-error') ?? false
-      restoreError = () => {
-        if (error.textContent !== SubmitError) return
-        error.textContent = text
-        error.title = title
-        error.hidden = hidden
-        wrap?.classList.toggle('voice-error', hadError)
-      }
-    }
-    error.textContent = SubmitError
-    error.title = SubmitError
-    error.hidden = false
-    wrap?.classList.add('voice-error')
-  }
-
-  function clearError(): void {
-    const restore = restoreError
-    restoreError = null
-    restore?.()
-  }
-
   document.addEventListener('pointerdown', intercept, true)
   document.addEventListener('click', intercept, true)
-  document.addEventListener('input', clearError, true)
+  document.addEventListener('input', () => showFailure(false), true)
 
   return {
     defer,
@@ -114,11 +83,11 @@ export function installComposerSubmit() {
       pending = null
       if (queued == null) return
       if (!restored || (queued.button != null && !queued.button.isConnected)) {
-        showError()
+        showFailure(true)
         queued.onFailure?.()
         return
       }
-      clearError()
+      showFailure(false)
       replaying = true
       try {
         queued.replay()
