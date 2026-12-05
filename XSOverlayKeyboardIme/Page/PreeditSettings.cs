@@ -22,7 +22,10 @@ internal static class PreeditSettings
     private static ConfigEntry<PreeditPlacement> _placement;
     private static ApiServer _server;
 
-    internal static PreeditPlacement Placement => _placement?.Value ?? PreeditPlacement.CandidateBar;
+    internal static PreeditPlacement Placement =>
+        _placement?.Value == PreeditPlacement.AboveComposer
+            ? PreeditPlacement.AboveComposer
+            : PreeditPlacement.CandidateBar;
 
     internal static void Initialize(ConfigFile config)
     {
@@ -56,7 +59,8 @@ internal static class PreeditSettings
             || message.RawData != placement.ToString()
         )
             return;
-        if (placement == Placement)
+        var previous = _placement.Value;
+        if (placement == previous)
         {
             Reply();
             return;
@@ -67,8 +71,19 @@ internal static class PreeditSettings
         }
         catch (Exception error) when (error is IOException or UnauthorizedAccessException)
         {
+            // BepInEx assigns the value before it saves. Undo the assignment without saving again.
+            var config = _placement.ConfigFile;
+            bool saveOnSet = config.SaveOnConfigSet;
+            config.SaveOnConfigSet = false;
+            try
+            {
+                _placement.Value = previous;
+            }
+            finally
+            {
+                config.SaveOnConfigSet = saveOnSet;
+            }
             HostLog.Warn("Could not save the preedit position. " + error.Message);
-            Publish();
         }
     }
 

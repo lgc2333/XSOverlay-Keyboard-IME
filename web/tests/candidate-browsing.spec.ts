@@ -23,7 +23,7 @@ test('manual browsing survives repeated composition and IME-name refreshes, but 
     .toBeGreaterThan(300)
   const browsed = await viewport.evaluate((element) => element.scrollLeft)
   await page.evaluate((view) => {
-    window.__xsoKeyboardIme!.showComposition(view)
+    window.__xsoKeyboardIme!.showComposition({ ...view, preedit: 'preedit'.repeat(40) })
     window.__xsoKeyboardIme!.showComposerState({
       active: true,
       ime: 'Another IME',

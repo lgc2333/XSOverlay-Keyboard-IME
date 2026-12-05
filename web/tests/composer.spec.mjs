@@ -87,6 +87,32 @@ test('long preedit clips only its content and scrolls to the reported caret', as
   expect(await page.locator('.ime-preedit-viewport').evaluate(node => node.scrollLeft)).toBe(0)
 })
 
+test('growing preedit keeps the unchanged selected candidate in view', async ({ page }) => {
+  const view = {
+    ...composing,
+    candidates: Array.from({ length: 12 }, (_, index) => `候補選択 ${index + 1}`),
+    selected: 10,
+  }
+  const show = (composition) => page.evaluate(value => window.__xsoKeyboardIme.showComposition(value), composition)
+  const selected = page.locator('.ime-candidate.ime-selected')
+  const selectedFits = () => selected.evaluate(candidate => {
+    const item = candidate.getBoundingClientRect()
+    const viewport = candidate.parentElement.getBoundingClientRect()
+    return item.left >= viewport.left - 1 && item.right <= viewport.right + 1
+  })
+  await show(view)
+  const initialWidth = await selected.evaluate(candidate => {
+    const viewport = candidate.parentElement
+    const overflow = candidate.getBoundingClientRect().right - viewport.getBoundingClientRect().right
+    viewport.scrollLeft += overflow + 5
+    return viewport.clientWidth
+  })
+  await expect.poll(selectedFits).toBe(true)
+  await show({ ...view, preedit: 'abcdefghijklmnop'.repeat(20) })
+  expect(await selected.evaluate(candidate => candidate.parentElement.clientWidth)).toBeLessThan(initialWidth)
+  await expect.poll(selectedFits).toBe(true)
+})
+
 test('the settings dropdown moves live preedit and restores the original top padding', async ({ page, context }) => {
   const input = page.locator('#keyboard-voice-input')
   await input.fill('before')

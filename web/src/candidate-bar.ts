@@ -79,6 +79,7 @@ export function createCandidateBar(): CandidateBar {
   let candidateSignature = ''
   let areaSignature = ''
   let revealPending = false
+  let lastViewportWidth = 0
 
   /** The IME name and the profiles the last state carried, in activation order. */
   let ime = ''
@@ -291,7 +292,12 @@ export function createCandidateBar(): CandidateBar {
 
   candidates.addEventListener('scroll', updateEdges, { passive: true })
   const observer = new ResizeObserver(() => {
-    if (revealPending) revealActive()
+    const width = candidates.clientWidth
+    const left = candidates.scrollLeft
+    const previouslyVisible = active != null && active.offsetLeft >= left - 1 &&
+      active.offsetLeft + active.offsetWidth <= left + lastViewportWidth + 1
+    if (revealPending || (width < lastViewportWidth && previouslyVisible)) revealActive()
+    lastViewportWidth = width
     updateEdges()
     reportArea()
   })
