@@ -97,6 +97,13 @@ test('the production bridge forwards messages again after XSOverlay replaces its
     },
   ])
 
+  await page.evaluate((bridge) => {
+    window.dispatchEvent(new CustomEvent('test-host-operation', {
+      detail: { bridge, kind: 'preeditPlacement', body: 'AboveComposer' },
+    }))
+  }, ready.bridge)
+  await expect(page.locator('html')).toHaveClass('ime-preedit-above-composer')
+
   await page.evaluate(() => {
     window.__xsoKeyboardImeHost!.postMessage({
       kind: 'chatbox', body: { revision: 1, active: true, text: '', submitting: false },

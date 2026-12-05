@@ -11,6 +11,7 @@ import {
   keepComposerFocus,
   onCompositionCancel,
   setImeComposing,
+  setPreeditPlacement,
   showPreedit,
 } from './composer'
 import type { ComposerStateView, CompositionView, SwitchIconView } from './ime-view'
@@ -57,6 +58,7 @@ export function installKeyboardIme(): void {
     ...admission,
     ...nativeOperations,
     refreshChatbox,
+    setPreeditPlacement,
     setKeyboardFormat: switchKey.setKeyboardFormat,
     resolveReturn: returnRouting.resolve,
     playReturnSound: returnRouting.sound,

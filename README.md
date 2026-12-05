@@ -90,6 +90,8 @@ Steam 更新 XSOverlay 或验证游戏文件完整性后，加载器可能失效
 
 要卸载插件，先退出 XSOverlay。删除 `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` 文件夹。若没有其他插件使用加载器，可以按[加载器的恢复说明](https://github.com/lgc2333/BepInEx-XSOverlay#install)移除加载器。
 
+组字串默认显示在候选栏左侧。要移到输入框上方，在 XSOverlay 的「键盘 → 布局」中将 `Preedit position` 设为 `Above the text box`。
+
 ## 设计取舍
 
 <!-- 按用户意外程度从高到低排序 -->

@@ -19,6 +19,9 @@ const nativeModules = new Map(
       'keyboard-state.js',
     ].map((name) => `UserInterface/Default/Keyboard/js/${name}`),
     'UserInterface/Default/Shared/js/localization.js',
+    ...['Definitions', 'Dom', 'Dropdowns', 'Logic', 'Sections', 'State'].map(
+      (name) => `UserInterface/Default/Shared/js/uiComponents${name}.js`,
+    ),
     'Shared/js/api.js',
   ].map((path) => [`/apps/${path}`, join(applications, path)]),
 )
@@ -57,10 +60,10 @@ async function start() {
       response.writeHead(200, { 'Content-Type': 'text/javascript' }).end(script)
       return
     }
-    if (request.url === '/xso-keyboard-ime/keyboard-ime.js') {
+    if (['/xso-keyboard-ime/keyboard-ime.js', '/xso-keyboard-ime/ime-settings.js'].includes(request.url)) {
       response
         .writeHead(200, { 'Content-Type': 'text/javascript' })
-        .end(readFileSync('dist/keyboard-ime.js'))
+        .end(readFileSync(join('dist', request.url.split('/').at(-1))))
       return
     }
     if (request.url === '/favicon.ico') {

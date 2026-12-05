@@ -12,6 +12,7 @@
     <LoaderDir Condition="'$(LoaderDir)' == ''"
       >$(MSBuildThisFileDirectory)../BepInEx-XSOverlay/bin/NET.CoreCLR/net10.0</LoaderDir>
     <PageBundle>$(MSBuildThisFileDirectory)../web/dist/keyboard-ime.js</PageBundle>
+    <SettingsBundle>$(MSBuildThisFileDirectory)../web/dist/ime-settings.js</SettingsBundle>
   </PropertyGroup>
 
   <ItemGroup>
@@ -27,6 +28,7 @@
     <Reference Include="XSOverlay.Overlays" HintPath="$(GameCore)/XSOverlay.Overlays.dll" Private="false" />
     <Reference Include="XSOverlay.XR" HintPath="$(GameCore)/XSOverlay.XR.dll" Private="false" />
     <EmbeddedResource Include="$(PageBundle)" LogicalName="keyboard-ime.js" />
+    <EmbeddedResource Include="$(SettingsBundle)" LogicalName="ime-settings.js" />
   </ItemGroup>
 
   <Target Name="RequirePluginBuildInputs" BeforeTargets="ResolveAssemblyReferences">
@@ -39,8 +41,8 @@
       Text="Set GameDir to the XSOverlay Exodus installation."
     />
     <Error
-      Condition="!Exists('$(PageBundle)')"
-      Text="Build the keyboard page script with pnpm --dir web build first."
+      Condition="!Exists('$(PageBundle)') Or !Exists('$(SettingsBundle)')"
+      Text="Build the page scripts with pnpm --dir web build first."
     />
   </Target>
 </Project>

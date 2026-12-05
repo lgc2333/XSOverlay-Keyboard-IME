@@ -5,7 +5,10 @@
     "module": "esnext",
     "moduleResolution": "bundler",
     "paths": {
-      "/apps/Shared/js/api.js": ["./src/xsoverlay-api.d.ts"]
+      "/apps/Shared/js/api.js": ["./src/xsoverlay-api.d.ts"],
+      "/apps/UserInterface/Default/Shared/js/uiComponentsDropdowns.js": [
+        "./src/xsoverlay-dropdown.d.ts"
+      ]
     },
     "types": [],
     "strict": true,

@@ -1,3 +1,5 @@
+export type PreeditPlacement = 'CandidateBar' | 'AboveComposer'
+
 /**
  * One composition as the plugin reports it: the codes the IME has not committed and
  * the candidate page in front of them.

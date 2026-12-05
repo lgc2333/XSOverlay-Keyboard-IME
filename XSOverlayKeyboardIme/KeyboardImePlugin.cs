@@ -30,6 +30,7 @@ public sealed class KeyboardImePlugin : BasePlugin
         _harmony = new Harmony(MyPluginInfo.PLUGIN_GUID);
         try
         {
+            PreeditSettings.Initialize(Config);
             _harmony.PatchAll(typeof(KeyboardImePlugin).Assembly);
             ImeHost.Start(
                 (text, done) => MainThreadDispatcher.Post(() => KeyboardPage.WriteBack(text, done)),
@@ -60,6 +61,7 @@ public sealed class KeyboardImePlugin : BasePlugin
     public override bool Unload()
     {
         KeyboardPage.Detach();
+        PreeditSettings.Unload();
         _harmony?.UnpatchSelf();
         _harmony = null;
         return true;

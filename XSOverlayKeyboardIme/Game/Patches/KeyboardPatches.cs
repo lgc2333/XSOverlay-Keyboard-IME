@@ -4,7 +4,6 @@ using HarmonyLib;
 using XSOverlay.API;
 using XSOverlay.Keyboard.Input;
 using XSOverlay.Platform;
-using XSOverlayKeyboardIme.Diagnostics;
 using XSOverlayKeyboardIme.Page;
 
 namespace XSOverlayKeyboardIme.Game.Patches;
@@ -23,14 +22,8 @@ internal static class KeyboardPatches
     {
         private static void Prefix(ApiServer __instance)
         {
-            try
-            {
-                KeyboardPage.Register(__instance);
-            }
-            catch (Exception error) when (error is System.IO.IOException or System.IO.InvalidDataException)
-            {
-                HostLog.Warn("The Exodus keyboard page could not be registered. " + error.Message);
-            }
+            KeyboardPage.Register(__instance);
+            PreeditSettings.Register(__instance);
         }
     }
 
@@ -46,6 +39,11 @@ internal static class KeyboardPatches
                 __0 is { Sender: KeyboardPage.Sender, Command: "SendKeyboardEvent", CommandLevel: 2 };
             if (__0 is { Sender: KeyboardPage.Sender, Command: "SendVRChatChatboxText", CommandLevel: 2 })
                 ChatboxIntegration.BeginSubmission();
+            if (__0?.Command == PreeditSettings.Command)
+            {
+                PreeditSettings.Receive(__0);
+                return false;
+            }
             if (__0?.Command != KeyboardPage.Incoming)
                 return true;
             KeyboardPage.Receive(__0);

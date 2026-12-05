@@ -1,4 +1,5 @@
 import { findComposer, hasComposerFocus, observeComposerFocus } from './composer-focus'
+import type { PreeditPlacement } from './ime-view'
 import { createPreeditDisplay } from './preedit-display'
 
 export type WritebackOutcome = 'inserted' | 'empty' | 'focus-lost' | 'rejected'
@@ -106,6 +107,10 @@ export function showPreedit(text: string, selectionStart: number, _selectionEnd:
 export function clearPreedit(): void {
   displayedComposer = null
   display.clear()
+}
+
+export function setPreeditPlacement(placement: PreeditPlacement): void {
+  display.setAboveComposer(placement === 'AboveComposer', displayedComposer)
 }
 
 function currentComposer(): HTMLInputElement | null {

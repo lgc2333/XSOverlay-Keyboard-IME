@@ -93,6 +93,8 @@ Steam에서 XSOverlay를 업데이트하거나 게임 파일 무결성을 검사
 
 플러그인을 제거하려면 XSOverlay를 종료합니다. `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` 폴더를 지웁니다. 다른 플러그인이 로더를 사용하지 않을 때 [로더 복원 안내](https://github.com/lgc2333/BepInEx-XSOverlay#install)를 따릅니다.
 
+조합 중인 문자열은 기본적으로 후보 표시줄 왼쪽에 표시됩니다. 입력란 위에 표시하려면 XSOverlay의 「키보드 → 레이아웃」에서 `Preedit position`을 `Above the text box`로 설정하세요.
+
 ## 설계상의 절충
 
 <!-- 사용자가 놀랄 만한 순서대로 -->

@@ -56,7 +56,7 @@ test('preedit keeps the native value, selection, input events and toolbar unchan
   }
 })
 
-test('whole text shaping and tab width remain fixed as the independent caret moves', async ({ page }) => {
+test('preedit sits before the candidates and keeps its width as the caret moves', async ({ page }) => {
   const dimensions = []
   for (const selectionStart of [0, 2, 5]) {
     await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), { ...composing, preedit: 'office', selectionStart, selectionEnd: selectionStart })
@@ -66,11 +66,13 @@ test('whole text shaping and tab width remain fixed as the independent caret mov
       paddingLeft: getComputedStyle(tab).paddingLeft,
       paddingRight: getComputedStyle(tab).paddingRight,
       nodes: tab.querySelector('.ime-preedit-content').childNodes.length,
+      beforeCandidates: tab.nextElementSibling?.classList.contains('ime-candidates-frame'),
+      sameRow: tab.getBoundingClientRect().top === document.querySelector('.ime-candidate').getBoundingClientRect().top,
     })))
   }
   expect(dimensions[1]).toEqual(dimensions[0])
   expect(dimensions[2]).toEqual(dimensions[0])
-  expect(dimensions[0]).toMatchObject({ height: 34, paddingLeft: '10px', paddingRight: '11px', nodes: 2 })
+  expect(dimensions[0]).toMatchObject({ height: 48, paddingLeft: '12px', paddingRight: '12px', nodes: 2, beforeCandidates: true, sameRow: true })
 })
 
 test('long preedit clips only its content and scrolls to the reported caret', async ({ page }) => {
@@ -79,9 +81,67 @@ test('long preedit clips only its content and scrolls to the reported caret', as
     width: tab.offsetWidth, scroll: tab.firstElementChild.scrollLeft,
   }))
   expect(end.scroll).toBeGreaterThan(0)
-  expect(end.width).toBeLessThan(650)
+  expect(end.width).toBeLessThanOrEqual(200)
+  await expect(page.locator('.ime-candidate')).toBeVisible()
   await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), { ...composing, preedit: 'abcdefghijklmnop'.repeat(20), selectionStart: 0, selectionEnd: 0 })
   expect(await page.locator('.ime-preedit-viewport').evaluate(node => node.scrollLeft)).toBe(0)
+})
+
+test('the settings dropdown moves live preedit and restores the original top padding', async ({ page, context }) => {
+  const input = page.locator('#keyboard-voice-input')
+  await input.fill('before')
+  await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), composing)
+  const candidatesPreedit = page.locator('#keyboard-ime-bar > #keyboard-ime-preedit')
+  const composerPreedit = page.locator('#keyboard-composer-wrap > #keyboard-ime-preedit')
+  const keyboard = page.locator('#keyboard-container')
+  const initialPadding = await keyboard.evaluate(element => getComputedStyle(element).paddingTop)
+  await expect(candidatesPreedit).toHaveText('ni')
+
+  const settings = await context.newPage()
+  let placement = 'CandidateBar'
+  const commands = []
+  await settings.exposeFunction('sendImeSetting', (command, value) => {
+    commands.push([command, value])
+    if (value != null) placement = value
+    return placement
+  })
+  await settings.route('**/apps/Shared/js/api.js', route => route.fulfill({
+    contentType: 'text/javascript',
+    body: `
+      export const ApiObject = { sender: 'systemui_settings' }
+      export const Client = { Socket: Object.assign(new EventTarget(), { readyState: WebSocket.OPEN }) }
+      export async function Send(command, json, value) {
+        const placement = await window.sendImeSetting(command, value)
+        Client.Socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({
+          sender: 'xsoverlay', command, jsonData: JSON.stringify(placement)
+        }) }))
+      }
+    `,
+  }))
+  await settings.goto('/')
+  await settings.setContent('<div id="uiContainer"></div>')
+  await settings.addScriptTag({ url: '/xso-keyboard-ime/ime-settings.js', type: 'module' })
+  await settings.locator('#uiContainer').evaluate(root => {
+    root.innerHTML = '<div id="Page_Keyboard"><div id="Layout"></div></div>'
+  })
+  const dropdown = settings.getByRole('button', { name: 'Preedit position' })
+  await expect(dropdown).toBeEnabled()
+  await expect(dropdown).toHaveText('Left of candidates')
+  await dropdown.click()
+  await settings.getByRole('option', { name: 'Above the text box' }).click()
+  await expect.poll(() => commands.at(-1)).toEqual(['XSOverlayKeyboardImeSettings', 'AboveComposer'])
+  await page.evaluate(placement => window.__xsoKeyboardIme.setPreeditPlacement(placement), placement)
+  await expect(composerPreedit).toHaveText('ni')
+  await expect(keyboard).toHaveCSS('padding-top', '42px')
+  await expect(input).toHaveValue('before')
+
+  await dropdown.click()
+  await settings.getByRole('option', { name: 'Left of candidates' }).click()
+  await expect.poll(() => commands.at(-1)).toEqual(['XSOverlayKeyboardImeSettings', 'CandidateBar'])
+  await page.evaluate(placement => window.__xsoKeyboardIme.setPreeditPlacement(placement), placement)
+  await expect(candidatesPreedit).toHaveText('ni')
+  await expect(keyboard).toHaveCSS('padding-top', initialPadding)
+  await settings.close()
 })
 
 test('a result replaces the current native selection while newer preedit remains active', async ({ page }) => {

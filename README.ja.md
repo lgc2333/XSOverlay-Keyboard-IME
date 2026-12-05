@@ -93,6 +93,8 @@ Steam で XSOverlay を更新したり、ゲームファイルの整合性を確
 
 アンインストールするには、XSOverlay を終了します。`Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` フォルダを削除します。ほかのプラグインがローダーを使用していない場合は、[ローダーの復元手順](https://github.com/lgc2333/BepInEx-XSOverlay#install)に従います。
 
+変換中の文字列は既定で候補バーの左側に表示されます。入力欄の上に表示するには、XSOverlay の「キーボード → レイアウト」で `Preedit position` を `Above the text box` に設定してください。
+
 ## 設計上のトレードオフ
 
 <!-- ユーザーの意外度が高い順 -->

@@ -1,21 +1,36 @@
-/* Reserve the 34px tab plus an 8px top margin, even while hidden. See ADR 0061. */
-#keyboard-container {
+/* The optional composer tab keeps its reserved space. See ADR 0061. */
+.ime-preedit-above-composer #keyboard-container {
   padding-top: 42px !important;
 }
 
-#keyboard-composer-wrap {
+.ime-preedit-above-composer #keyboard-composer-wrap {
   position: relative;
 }
 
 #keyboard-ime-preedit {
+  display: flex;
+  align-items: center;
+  box-sizing: border-box;
+  pointer-events: none;
+}
+
+#keyboard-ime-bar > #keyboard-ime-preedit {
+  flex: 0 0 auto;
+  min-width: 0;
+  max-width: min(28%, 320px);
+  height: var(--keyboard-control-size);
+  padding: 0 12px;
+  border-radius: var(--keyboard-control-radius);
+  background: color-mix(in srgb, var(--theme-mid) 55%, var(--theme-dark));
+  color: var(--theme-contrasting);
+}
+
+#keyboard-composer-wrap > #keyboard-ime-preedit {
   position: absolute;
   left: var(--keyboard-panel-radius, 18px);
   bottom: 100%;
-  display: flex;
-  align-items: center;
   height: 34px;
   max-width: calc(100% - 2 * var(--keyboard-panel-radius, 18px));
-  box-sizing: border-box;
   padding: 0 11px 0 10px;
   border-radius: 10px 10px 0 0;
   background: var(--theme-dark);
@@ -24,7 +39,6 @@
     20px 'Roboto Flex',
     'Noto Sans',
     sans-serif;
-  pointer-events: none;
 }
 
 #keyboard-ime-preedit[hidden] {

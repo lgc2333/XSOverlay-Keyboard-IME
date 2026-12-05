@@ -1,8 +1,9 @@
-import { ApiObject, Client, Send } from '/apps/Shared/js/api.js'
+import { Client, Send } from '/apps/Shared/js/api.js'
 import type { FocusUpdate } from './composer-admission'
-import type { ComposerStateView, CompositionView, SwitchIconView } from './ime-view'
+import type { ComposerStateView, CompositionView, PreeditPlacement, SwitchIconView } from './ime-view'
 import type { CandidateAreaBounds } from './native-bridge'
 import { installKeyboardIme } from './keyboard-ime'
+import { observeOverlaySocket } from './overlay-socket'
 
 interface HostMessage {
   sender: string
@@ -17,6 +18,7 @@ interface OperationBodies {
   composition: CompositionView
   switchIcon: SwitchIconView | null
   composerState: ComposerStateView
+  preeditPlacement: PreeditPlacement
   insert: { id: number; text: string }
   return: { id: number; taken: boolean }
   armNativeKey: { id: string; key: number; up: boolean }
@@ -97,6 +99,9 @@ function receive(event: MessageEvent<string>): void {
     case 'composerState':
       api.showComposerState(body)
       break
+    case 'preeditPlacement':
+      api.setPreeditPlacement(body)
+      break
     case 'insert':
       report('inserted', { id: body.id, ok: api.insertText(body.text) === 'inserted' })
       break
@@ -166,8 +171,7 @@ function connected(socket: WebSocket): void {
   report('ready', null)
 }
 
-function observe(socket: WebSocket | null): void {
-  if (socket == null || ApiObject.sender !== 'systemui_keyboard') return
+observeOverlaySocket('systemui_keyboard', (socket) => {
   socket.addEventListener('message', (event) => {
     if (socket === Client.Socket) receive(event)
   })
@@ -182,26 +186,4 @@ function observe(socket: WebSocket | null): void {
   )
   if (socket.readyState === WebSocket.OPEN) connected(socket)
   else socket.addEventListener('open', () => connected(socket), { once: true })
-}
-
-function start(): void {
-  // The vendor's reconnect path replaces Client.Socket without emitting an event.
-  let socket = Client.Socket
-  Object.defineProperty(Client, 'Socket', {
-    configurable: true,
-    enumerable: true,
-    get: () => socket,
-    set: (value: WebSocket | null) => {
-      if (socket === value) return
-      socket = value
-      observe(value)
-    },
-  })
-  observe(socket)
-}
-
-if (document.readyState === 'loading' || Client.Socket == null) {
-  window.addEventListener('DOMContentLoaded', start, { once: true })
-} else {
-  start()
-}
+})

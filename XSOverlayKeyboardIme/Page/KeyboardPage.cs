@@ -1,7 +1,5 @@
 using System;
-using System.IO;
 using System.Text.Json;
-using Microsoft.AspNetCore.Http;
 using XSOverlay.API;
 using XSOverlayKeyboardIme.Chatbox;
 using XSOverlayKeyboardIme.Diagnostics;
@@ -16,8 +14,6 @@ internal static class KeyboardPage
     internal const string Sender = "systemui_keyboard";
     internal const string Incoming = "XSOverlayKeyboardImePage";
     private const string KeyboardPath = "/apps/UserInterface/Default/Keyboard/Keyboard.html";
-    private const string BundleName = "keyboard-ime.js";
-    private const string BundlePath = "/xso-keyboard-ime/" + BundleName;
     private const string Operation = "XSOverlayKeyboardImeOperation";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
     private static readonly NativeKeyDelivery NativeKeys = new(Send);
@@ -35,34 +31,8 @@ internal static class KeyboardPage
 
     internal static void Register(ApiServer server)
     {
-        const string endHead = "</head>";
-        var path = Path.GetFullPath(
-            Path.Combine(AppContext.BaseDirectory, "..", "..", "SharedAssets/Plugins/Applications", KeyboardPath[6..])
-        );
-        var html = File.ReadAllText(path);
-        if (!html.Contains(endHead, StringComparison.Ordinal))
-            throw new InvalidDataException("The Exodus keyboard page has no closing head element.");
-        html = html.Replace(
-            endHead,
-            $"<script type='module' src='{BundlePath}'></script>\n{endHead}",
-            StringComparison.Ordinal
-        );
-
-        using var stream =
-            typeof(KeyboardPage).Assembly.GetManifestResourceStream(BundleName)
-            ?? throw new InvalidDataException($"The embedded keyboard resource is missing: {BundleName}.");
-        using var reader = new StreamReader(stream);
-        var script = reader.ReadToEnd();
-        server.MapLocalEndpoint(KeyboardPath, context => Write(context, "text/html; charset=utf-8", html));
-        server.MapLocalEndpoint(BundlePath, context => Write(context, "text/javascript; charset=utf-8", script));
-        _server = server;
-    }
-
-    private static System.Threading.Tasks.Task Write(HttpContext context, string contentType, string content)
-    {
-        context.Response.ContentType = contentType;
-        context.Response.Headers.CacheControl = "no-store";
-        return context.Response.WriteAsync(content);
+        if (InjectedPage.TryRegister(server, KeyboardPath, "keyboard-ime.js"))
+            _server = server;
     }
 
     internal static void Receive(ApiMessage message)
@@ -80,6 +50,7 @@ internal static class KeyboardPage
                     return;
                 Detach();
                 _bridge = envelope.Bridge;
+                ShowPreeditPlacement(PreeditSettings.Placement);
                 if (_visible)
                     Bind();
                 return;
@@ -164,6 +135,8 @@ internal static class KeyboardPage
 
     internal static void ShowComposerState(ComposerState state) =>
         SendPayload("composerState", ComposerStatePayload.Build(state));
+
+    internal static void ShowPreeditPlacement(PreeditPlacement placement) => Send("preeditPlacement", placement);
 
     internal static void ShowFocus(string kind, FocusTicket ticket, bool restored)
     {

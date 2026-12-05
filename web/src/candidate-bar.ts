@@ -3,7 +3,7 @@ import type { ComposerStateView, CompositionView, ProfileView } from './ime-view
 import { reportCandidateArea, requestProfile } from './native-bridge'
 import { ensurePageStyle } from './page-style'
 
-const BarId = 'keyboard-ime-bar'
+export const CandidateBarId = 'keyboard-ime-bar'
 const StyleId = 'keyboard-ime-bar-style'
 const ContainerId = 'keyboard-container'
 const BackgroundId = 'keyboard-background'
@@ -19,7 +19,7 @@ const RayItemClass = 'dropdown-item'
 const EdgeFadeWidth = 32
 
 /** The stylesheet names the bar by a placeholder, so the id lives in one place. */
-const BarStyle = barStyles.replaceAll('#bar-id', `#${BarId}`)
+const BarStyle = barStyles.replaceAll('#bar-id', `#${CandidateBarId}`)
 
 export interface CandidateBar {
   render: (view: CompositionView | null) => void
@@ -39,7 +39,7 @@ export interface CandidateBar {
  */
 export function createCandidateBar(): CandidateBar {
   const bar = document.createElement('div')
-  bar.id = BarId
+  bar.id = CandidateBarId
   // The stylesheet reads the fade width from here, so it lives in one place.
   bar.style.setProperty('--ime-edge-fade-width', `${EdgeFadeWidth}px`)
 

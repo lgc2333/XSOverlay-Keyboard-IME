@@ -1,6 +1,6 @@
 import type { nativeKeyOperations } from './native-key-operation'
 import type { insertText } from './composer'
-import type { ComposerStateView, CompositionView, SwitchIconView } from './ime-view'
+import type { ComposerStateView, CompositionView, PreeditPlacement, SwitchIconView } from './ime-view'
 import type { ReturnSound } from './return-feedback'
 import type { installComposerAdmission } from './composer-admission'
 import type { PageMessage } from './native-bridge'
@@ -24,6 +24,7 @@ interface KeyboardPageApi
     ReturnType<typeof nativeKeyOperations> {
   refreshChatbox: (revision: number, success?: boolean, error?: string | null) => void
   setKeyboardFormat: (format: string | null) => void
+  setPreeditPlacement: (placement: PreeditPlacement) => void
   resolveReturn: (id: number, taken: boolean) => void
   playReturnSound: (view: ReturnSound) => void
   insertText: typeof insertText

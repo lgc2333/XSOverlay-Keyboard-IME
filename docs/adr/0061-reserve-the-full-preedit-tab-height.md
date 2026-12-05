@@ -1,6 +1,7 @@
 ---
 status: accepted
 amends: ['0056']
+amended_by: ['0065']
 ---
 
 # 为完整组字标签固定预留空间

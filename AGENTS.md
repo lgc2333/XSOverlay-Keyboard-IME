@@ -76,7 +76,7 @@ pnpm --dir web exec playwright install chromium
 pnpm --dir web test
 ```
 
-- 先构建页面脚本，再构建插件。`pnpm --dir web build` 生成含桥接和页面逻辑的 `web/dist/keyboard-ime.js`。保留原生 `api.js` 的外部导入，让桥接复用键盘页的 `Client.Socket`。
+- 先构建页面脚本，再构建插件。保留原生 `api.js` 的外部导入，让两个页面脚本复用各自的 `Client.Socket`。组字位置和设置页接入见 [0065](docs/adr/0065-configure-preedit-placement-in-keyboard-settings.md)。
 - 先构建原生库，再部署：插件从自己所在目录加载 `IngameIME.dll`，缺了它就不给 XSOverlay 打补丁。
 - 不要递归子模块：`IngameIME_Win32` 经 SSH 地址取它自己那份 `IngameIME-Common`，而 `native/CMakeLists.txt` 用的是同级子模块。
 - CSharpier 是锁版本的本地工具。克隆后跑一次 `dotnet tool restore`，改动 `.config/dotnet-tools.json` 之后也要再跑一次。

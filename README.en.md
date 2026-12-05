@@ -93,6 +93,8 @@ Steam updates and game file verification can stop the loader from starting. Afte
 
 To uninstall, quit XSOverlay. Delete the `Modules\ApplicationCore\BepInEx\plugins\XSOverlayKeyboardIme\` folder. If no other plugins use the loader, follow the [loader restore instructions](https://github.com/lgc2333/BepInEx-XSOverlay#install) to remove it.
 
+Preedit appears to the left of the candidates by default. To move it above the text box, set `Preedit position` to `Above the text box` under Keyboard → Layout in XSOverlay.
+
 ## Design trade-offs
 
 <!-- ordered from the most surprising behaviour to the least -->
