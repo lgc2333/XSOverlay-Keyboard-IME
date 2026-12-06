@@ -17,10 +17,10 @@ VRC ChatBox の機能も強化します。有効にして入力欄にフォー�
 
 ## このプラグインを作った理由
 
-VRChat での中国語入力には、試した 2 つの方法がいずれも不十分でした。
+VRChat での中国語入力について、プロジェクトの立ち上げ時に検討した 2 つの方法は、どちらも私の用途には不十分でした。
 
 - [OVR Input Method Bridge](https://store.steampowered.com/app/3448100/OVR_Input_Method_Bridge/) は Microsoft 拼音と搜狗入力法にしか対応しておらず、どちらも普段あまり使いません。UI も使いにくく、ぎりぎり使える程度でした。
-- [Tapi](https://booth.pm/zh-cn/items/7047187) は入力体験こそ非常に優れていますが、Rime をベースにした独自の入力方式を内蔵し、システムの IME とは連携しません。普段から育ててきた辞書の移行も手軽ではありません。
+- [Tapi](https://booth.pm/zh-cn/items/7047187) は確かに入力しやすいのですが、Rime をベースにした独自の入力方式を内蔵し、システムの IME とは連携しません。普段から育ててきた辞書の移行も手軽ではありません。
 
 また [OVR Toolkit](https://store.steampowered.com/app/1068820/OVR_Toolkit/) は仮想キーボードを内蔵していますが、パフォーマンスの問題が知られているため検討対象から外しました。中国語入力を扱えるか、コミュニティに既存の方法があるかは、私も検証していません。
 
@@ -29,6 +29,8 @@ VRChat での中国語入力には、試した 2 つの方法がいずれも不�
 ### 追記
 
 このプラグインを作ったあと、[OVR Overlay Translator](https://store.steampowered.com/app/4304620) にも IME 対応のキーボードがあることを知りました。もともと買ったのは翻訳機能を使うためです。バージョン 2.5.1 のキーボードを少し試してみました。内蔵 IME とシステムの IME の両方に対応していて、全体的によくできていると感じました。ただ、私の環境でシステムの IME を使うと、変換候補がリアルタイムで正常に表示されませんでした。ベータ版でも同じ問題が起きるかはわかりません。別のオーバーレイを使いたい方は、試してみてください。
+
+その後、[FoxPanel](https://github.com/konkon-lab/FoxPanel) も見つけました。Cordis フレームワークを使った VR オーバーレイアプリで、中国語・日本語・韓国語を入力できるキーボードパネルが付いています。ざっと見たところ、現時点では Tapi と同じように内蔵の Rime 入力方式を使っているようです（中国語入力は Tapi と同じ「四葉草」を使っているようです）。このプロジェクトとは目指すところが違います。興味がある方はのぞいてみてください。私は Cordis がわりと好きですし（昔からなじみのある Koishi.js から生まれたフレームワークですから）、このプロジェクトにも期待しています。いつか私がプラグインを書いて、これもシステムの IME につなぐかもしれませんね〜（いろいろ理由をつけてたぶんやらないと思いますが、主に面倒くさがりなので）（そのうち作者自身がシステムの IME との連携を実装するかもしれませんね）。
 
 ### 開発者より
 
@@ -241,7 +243,7 @@ pwsh scripts/pack.ps1
 ## 謝辞
 
 - [Windmill-City/IngameIME-Common](https://github.com/Windmill-City/IngameIME-Common)、[Windmill-City/IngameIME_Win32](https://github.com/Windmill-City/IngameIME_Win32)：TSF の入力コンテキストとコンポジションのコールバック。この依存は本リポジトリの C シムと一緒に `IngameIME.dll` へ組み込まれ、全体を LGPL 2.1 で配布します。[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md) を参照してください。
-- DeepSeek V4.1 Flash & DeepSeek Harness、GPT 6.1 Sol & Codex：本プロジェクト全体をぽっちゃりクジラママと小さなドラゴン娘が構築しました。
+- DeepSeek V4.1 Flash & DeepSeek Harness、GPT 6.1 Sol & GPT 6.2 Sol & Codex：本プロジェクト全体をぽっちゃりクジラママと小さなドラゴン娘が構築しました。
 
 ## スポンサー
 

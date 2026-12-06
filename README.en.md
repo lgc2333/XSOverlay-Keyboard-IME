@@ -17,10 +17,10 @@ This project was built end to end with AI by a developer who does not know the C
 
 ## Why this plugin
 
-For Chinese input in VRChat, the two solutions I tried did not fit.
+When I started this project, I looked into two ways to type Chinese in VRChat. Neither met my needs.
 
 - [OVR Input Method Bridge](https://store.steampowered.com/app/3448100/OVR_Input_Method_Bridge/) supports only Microsoft Pinyin and Sogou IME. I rarely use either. The UI also feels too awkward, so it is barely usable.
-- [Tapi](https://booth.pm/zh-cn/items/7047187) offers an excellent typing experience. However, it bundles its own Rime-based input method and does not integrate with the system IME. Moving the dictionary you have built up is inconvenient.
+- [Tapi](https://booth.pm/zh-cn/items/7047187) offers a good typing experience. However, it bundles its own Rime-based input method and does not integrate with the system IME. Moving the dictionary you have built up is inconvenient.
 
 [OVR Toolkit](https://store.steampowered.com/app/1068820/OVR_Toolkit/) also bundles a virtual keyboard, but it is known to have performance problems, so I did not consider it. I have not tested whether it supports Chinese input, or whether the community has a working setup for it.
 
@@ -29,6 +29,8 @@ I noticed that the XSOverlay keyboard had a VRC ChatBox feature. That gave me th
 ### Afterword
 
 After I made this plugin, I found that [OVR Overlay Translator](https://store.steampowered.com/app/4304620) also has a keyboard with IME support. I bought it for its translation feature. I briefly tried the keyboard in version 2.5.1. It supports both a built-in IME and the system IME, and it felt polished overall. When I used the system IME on my device, the keyboard had trouble displaying candidates in real time. I do not know whether the Beta version has the same issue. If you prefer to use another overlay, you can give it a try.
+
+Later I found [FoxPanel](https://github.com/konkon-lab/FoxPanel), a VR overlay app built on Cordis that comes with a keyboard panel for typing Chinese, Japanese, and Korean. From a quick look, it currently uses a built-in Rime scheme, much like Tapi (the Chinese input seems to use the same 四叶草 scheme as Tapi). It serves a different purpose from this project. If you are curious, give it a look. I am fond of Cordis (it comes from Koishi.js, an old friend of mine), and I think this project has a lot of promise. Maybe one day I will write a plugin to connect it to the system IME too (I probably will never get around to it for various reasons, mostly because I am lazy). (Maybe the author will add system IME support someday.)
 
 ### Developer note
 
@@ -241,7 +243,7 @@ By default the script builds the standalone loader archive from the submodule. U
 ## Credits
 
 - [Windmill-City/IngameIME-Common](https://github.com/Windmill-City/IngameIME-Common), [Windmill-City/IngameIME_Win32](https://github.com/Windmill-City/IngameIME_Win32): TSF input context and composition callbacks. This dependency is compiled into `IngameIME.dll` together with this repository's C shim. The whole library ships under LGPL 2.1; see [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
-- DeepSeek V4.1 Flash & DeepSeek Harness, GPT 6.1 Sol & Codex: The Fat Whale Mom and the Little Dragon Girl built the entire project.
+- DeepSeek V4.1 Flash & DeepSeek Harness, GPT 6.1 Sol & GPT 6.2 Sol & Codex: The Fat Whale Mom and the Little Dragon Girl built the entire project.
 
 ## Sponsor
 

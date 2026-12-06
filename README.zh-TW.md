@@ -17,10 +17,10 @@
 
 ## 為什麼做這個插件
 
-VRChat 裡的中文輸入，試過的兩個方案都不夠用。
+VRChat 裡的中文輸入，專案立案時探索過的兩個方案都不夠用。
 
 - [OVR Input Method Bridge](https://store.steampowered.com/app/3448100/OVR_Input_Method_Bridge/)：只支援微軟拼音和搜狗輸入法，兩個我都不常用，介面也太不順手，所以只算勉強湊合能用。
-- [Tapi](https://booth.pm/zh-cn/items/7047187)：雖然輸入體驗確實非常好，但是它內建一套以 Rime 為基礎的輸入方案，不與系統輸入法打通，依習慣養出來的詞庫要帶過去也不太方便。
+- [Tapi](https://booth.pm/zh-cn/items/7047187)：雖然輸入體驗確實不錯，但是它內建一套以 Rime 為基礎的輸入方案，不與系統輸入法打通，依習慣養出來的詞庫要帶過去也不太方便。
 
 另有 [OVR Toolkit](https://store.steampowered.com/app/1068820/OVR_Toolkit/)，內建虛擬鍵盤，但已知有效能問題，因此未納入考慮；它能否輸入中文、社群有無現成方案，我未實測。
 
@@ -29,6 +29,8 @@ VRChat 裡的中文輸入，試過的兩個方案都不夠用。
 ### 後記
 
 在做這個插件之後，我發現 [OVR Overlay Translator](https://store.steampowered.com/app/4304620) 也有輸入法鍵盤可用，雖然我買來只是用它的本職功能，也就是翻譯。簡單試用了一下（版本 2.5.1），它同時支援使用內建輸入法與呼叫系統輸入法，整體感覺做得滿完善的。但是它在我的裝置上呼叫系統輸入法時，無法正常即時顯示候選。不清楚 Beta 版本是否有這個問題。如果你有興趣，可以去試試看，如果你不想用 XSOverlay 的話。
+
+另外之後我發現了 [FoxPanel](https://github.com/konkon-lab/FoxPanel)，是一個以 Cordis 框架為基礎的 VR Overlay 應用程式，其中內建可以打 CJK 的鍵盤面板。不過粗略看了一下，目前它的輸入也是使用內建 Rime 的方案，類似 Tapi（好像中文部分和 Tapi 一樣用的是四葉草方案），和本專案定位不同。有興趣的朋友可以去看看。我對 Cordis 還是挺有好感的（畢竟是出自 Koishi.js 的框架，老朋友），也很看好這個專案，說不定哪天我會寫一個插件把它也接上系統輸入法呢~（雖然很可能因為各種原因不會去做，主要是懶）（說不定哪天專案作者也有可能自己去寫一個接上系統輸入法的實作呢）
 
 ### 開發者註
 
@@ -241,7 +243,7 @@ pwsh scripts/pack.ps1
 ## 致謝
 
 - [Windmill-City/IngameIME-Common](https://github.com/Windmill-City/IngameIME-Common)，[Windmill-City/IngameIME_Win32](https://github.com/Windmill-City/IngameIME_Win32)：TSF 輸入上下文與組字回呼。此相依項目與本儲存庫的上層 C 薄殼一起編進 `IngameIME.dll`，整份依 LGPL 2.1 散布，見 [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)。
-- DeepSeek V4.1 Flash & DeepSeek Harness，GPT 6.1 Sol & Codex：本專案全程由大肥魚媽媽與小龍娘建構。
+- DeepSeek V4.1 Flash & DeepSeek Harness，GPT 6.1 Sol & GPT 6.2 Sol & Codex：本專案全程由大肥魚媽媽與小龍娘建構。
 
 ## 贊助
 

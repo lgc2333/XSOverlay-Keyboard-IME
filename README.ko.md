@@ -17,10 +17,10 @@ VRC ChatBox 기능도 개선합니다. 이 기능을 켜고 입력란에 포커�
 
 ## 이 플러그인을 만든 이유
 
-VRChat에서의 중국어 입력에는, 시도한 두 가지 방법이 모두 충분하지 않았습니다.
+프로젝트를 시작할 때 VRChat에서 중국어를 입력할 방법을 두 가지 살펴봤지만, 둘 다 제 용도에는 충분하지 않았습니다.
 
 - [OVR Input Method Bridge](https://store.steampowered.com/app/3448100/OVR_Input_Method_Bridge/)는 Microsoft 병음과 搜狗 입력기만 지원하는데, 둘 다 평소에 잘 쓰지 않습니다. UI도 너무 불편해서 겨우 쓸 만한 수준이었습니다.
-- [Tapi](https://booth.pm/zh-cn/items/7047187)는 입력 경험이 매우 좋지만, Rime 기반의 자체 입력 방식을 내장하고 있어 시스템 IME와 연동되지 않습니다. 평소에 키워 온 사전을 옮기는 것도 번거롭습니다.
+- [Tapi](https://booth.pm/zh-cn/items/7047187)는 타이핑하기에 꽤 좋지만, Rime 기반의 자체 입력 방식을 내장하고 있어 시스템 IME와 연동되지 않습니다. 평소에 키워 온 사전을 옮기는 것도 번거롭습니다.
 
 또한 [OVR Toolkit](https://store.steampowered.com/app/1068820/OVR_Toolkit/)은 가상 키보드를 내장하고 있지만, 성능 문제가 알려져 있어 검토 대상에서 제외했습니다. 중국어 입력을 지원하는지, 커뮤니티에 기존 방법이 있는지는 저도 검증하지 않았습니다.
 
@@ -29,6 +29,8 @@ VRChat에서의 중국어 입력에는, 시도한 두 가지 방법이 모두 �
 ### 후기
 
 이 플러그인을 만든 뒤, [OVR Overlay Translator](https://store.steampowered.com/app/4304620)에도 입력기를 지원하는 키보드가 있다는 것을 알게 되었습니다. 원래는 번역 기능을 쓰려고 구매했습니다. 2.5.1 버전의 키보드를 잠깐 써 보니 내장 입력기와 시스템 IME를 모두 지원했고, 전반적으로 완성도가 높다고 느꼈습니다. 다만 제 기기에서 시스템 IME를 쓰면 입력 후보가 실시간으로 제대로 표시되지 않았습니다. 베타 버전에도 같은 문제가 있는지는 모르겠습니다. 다른 오버레이를 쓰고 싶다면 한번 써 보세요.
+
+나중에 [FoxPanel](https://github.com/konkon-lab/FoxPanel)도 발견했습니다. Cordis 프레임워크로 만든 VR 오버레이 앱이고, 중국어·일본어·한국어를 입력할 수 있는 키보드 패널이 내장되어 있습니다. 대략 살펴보니 현재는 Tapi처럼 내장된 Rime 입력 방식을 쓰는 듯합니다(중국어 입력은 Tapi와 같은 四叶草 스키마를 쓰는 것 같습니다). 이 프로젝트와는 지향점이 다릅니다. 관심 있는 분은 한번 살펴보세요. 저는 Cordis를 꽤 좋아하고(오래전부터 친숙한 Koishi.js에서 나온 프레임워크니까요), 이 프로젝트에도 기대가 큽니다. 언젠가 제가 플러그인을 만들어 이것도 시스템 IME에 연결할지도 모르겠네요~(물론 이런저런 이유로 아마 안 하겠지만요. 가장 큰 이유는 귀찮아서입니다) (언젠가 프로젝트 개발자가 직접 시스템 IME 연동을 구현할 수도 있겠네요).
 
 ### 개발자 메모
 
@@ -241,7 +243,7 @@ pwsh scripts/pack.ps1
 ## 감사의 말
 
 - [Windmill-City/IngameIME-Common](https://github.com/Windmill-City/IngameIME-Common), [Windmill-City/IngameIME_Win32](https://github.com/Windmill-City/IngameIME_Win32): TSF 입력 컨텍스트와 조합 콜백. 이 의존성은 이 저장소의 C 심과 함께 `IngameIME.dll`로 빌드되며, 전체를 LGPL 2.1로 배포합니다. [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md)를 참고하세요.
-- DeepSeek V4.1 Flash & DeepSeek Harness, GPT 6.1 Sol & Codex: 이 프로젝트 전체를 통통한 고래 엄마와 꼬마 드래곤 소녀가 만들었습니다.
+- DeepSeek V4.1 Flash & DeepSeek Harness, GPT 6.1 Sol & GPT 6.2 Sol & Codex: 이 프로젝트 전체를 통통한 고래 엄마와 꼬마 드래곤 소녀가 만들었습니다.
 
 ## 후원
 
