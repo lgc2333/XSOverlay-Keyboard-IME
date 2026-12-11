@@ -1,17 +1,28 @@
 #keyboard-composer-wrap:has(> #keyboard-ime-notice) {
-  position: relative;
+  box-shadow:
+    0 0 0 2px var(--theme-error, #e56464),
+    0 0 4px rgba(0, 0, 0, 0.5);
 }
 
 #keyboard-ime-notice {
-  position: absolute;
-  inset: 100% auto auto var(--keyboard-panel-radius, 18px);
-  z-index: 130;
-  max-width: calc(100% - 2 * var(--keyboard-panel-radius, 18px));
+  flex: 0 0 auto;
+  max-width: min(320px, 45%);
+  height: var(--keyboard-control-size, 44px);
+  padding: 0 12px;
+  overflow: hidden;
+  border-radius: var(--keyboard-control-radius, 8px);
   box-sizing: border-box;
-  padding: 4px 10px;
-  border-radius: 0 0 10px 10px;
   background: var(--theme-dark, #333);
+  background: color-mix(
+    in srgb,
+    var(--theme-error, #e56464) 22%,
+    var(--theme-dark, #333)
+  );
   color: var(--theme-contrasting, white);
-  font-size: 16px;
-  pointer-events: none;
+  font:
+    18px / var(--keyboard-control-size, 44px) 'Roboto Flex',
+    'Noto Sans',
+    sans-serif;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }

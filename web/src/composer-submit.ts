@@ -87,7 +87,6 @@ export function installComposerSubmit(showFailure: (active: boolean) => void) {
         queued.onFailure?.()
         return
       }
-      showFailure(false)
       replaying = true
       try {
         queued.replay()

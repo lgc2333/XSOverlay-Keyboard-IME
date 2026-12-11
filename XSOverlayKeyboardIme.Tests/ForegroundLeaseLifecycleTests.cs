@@ -127,7 +127,7 @@ public sealed class ForegroundLeaseLifecycleTests
         host.Drain();
 
         var clear = Assert.Single(host.Updates);
-        Assert.Equal("clear", clear.Kind);
+        Assert.Equal("submit-cleared", clear.Kind);
         Assert.Equal(current.Revision + 1, clear.Ticket.Revision);
         Assert.Equal(hostStillFocused, clear.Restored);
         Assert.False(lease.CanSend(current));

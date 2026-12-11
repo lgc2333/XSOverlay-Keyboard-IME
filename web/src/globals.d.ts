@@ -23,6 +23,7 @@ interface KeyboardPageApi
     ReturnType<typeof installComposerAdmission>,
     ReturnType<typeof nativeKeyOperations> {
   refreshChatbox: (revision: number, success?: boolean, error?: string | null) => void
+  completeSubmit: () => void
   setKeyboardFormat: (format: string | null) => void
   setPreeditPlacement: (placement: PreeditPlacement) => void
   resolveReturn: (id: number, taken: boolean) => void

@@ -40,8 +40,9 @@ for (const input of ['DOM', 'pointer', 'touch'] as const) {
       } else {
         await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
         expect(await nativeSubmits(page)).toBe(0)
-        keyboard.focus('clear', 2, { restored: true })
+        keyboard.focus('submit-cleared', 2, { restored: true })
         await expect.poll(() => nativeSubmits(page)).toBe(1)
+        keyboard.send('KeyboardTextSent', null)
         await expect(composer).not.toBeFocused()
       }
       expect(keyboard.focusMessages('submit')).toHaveLength(taken ? 0 : 1)
@@ -84,8 +85,9 @@ test('Return waits for the host decision and preserves repeated DOM Enter events
   decideReturn(keyboard, returnRequests(keyboard)[1]!.index, false)
   await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
   expect(await nativeSubmits(page)).toBe(0)
-  keyboard.focus('clear', 2, { restored: true })
+  keyboard.focus('submit-cleared', 2, { restored: true })
   await expect.poll(() => nativeSubmits(page)).toBe(1)
+  keyboard.send('KeyboardTextSent', null)
   await expect(composer).not.toBeFocused()
 })
 
@@ -148,7 +150,7 @@ for (const input of ['pointer', 'touch'] as const) {
         await expect.poll(() => returnRequests(keyboard)).toHaveLength(2)
         decideReturn(keyboard, returnRequests(keyboard)[1]!.index, false)
         await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
-        keyboard.focus('clear', 2, { restored: true })
+        keyboard.focus('submit-cleared', 2, { restored: true })
         await expect.poll(() => nativeSubmits(page)).toBe(1)
       }
     })

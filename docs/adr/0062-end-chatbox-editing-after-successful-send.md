@@ -1,6 +1,7 @@
 ---
 status: accepted
 amends: ['0052']
+amended_by: ['0067']
 ---
 
 # 正式发送成功时结束本轮 ChatBox 编辑

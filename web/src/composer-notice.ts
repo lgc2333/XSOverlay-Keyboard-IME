@@ -1,4 +1,5 @@
 import noticeStyle from './composer-notice.css'
+import { findComposer } from './composer-focus'
 import { ensurePageStyle } from './page-style'
 
 const LengthError = 'VRChat chatbox text must be 144 characters or fewer.'
@@ -17,11 +18,12 @@ export function createComposerNotice() {
       notice.remove()
       return
     }
-    const composer = document.getElementById('keyboard-composer-wrap')
-    if (composer == null) return
+    const input = findComposer()
+    if (input == null) return
     ensurePageStyle('keyboard-ime-notice-style', noticeStyle)
     if (notice.textContent !== message) notice.textContent = message
-    if (notice.parentElement !== composer) composer.append(notice)
+    notice.title = message
+    if (input.nextElementSibling !== notice) input.after(notice)
   }
 
   return {

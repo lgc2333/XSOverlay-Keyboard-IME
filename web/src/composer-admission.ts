@@ -9,7 +9,7 @@ export interface FocusUpdate extends FocusIdentity {
 
 /** Admission follows page-event arrival (ADR 0060); native browser input stays untouched. */
 export function installComposerAdmission(
-  clear: (restored: boolean) => void,
+  clear: (submitRestored?: boolean) => void,
   beginEditing: () => void,
   cancelNativeKey: (reason: FocusCancellationTrace['cancelReason']) => void,
 ) {
@@ -46,7 +46,7 @@ export function installComposerAdmission(
   }
   function applyFocus(update: FocusUpdate): void {
     if (update.document !== documentId || update.revision < revision) return
-    if (update.kind === 'clear') {
+    if (update.kind === 'clear' || update.kind === 'submit-cleared') {
       if (update.revision === revision) {
         if (phase === 'cleared') reportFocus('cleared', identity())
         return
@@ -56,7 +56,7 @@ export function installComposerAdmission(
       phase = 'cleared'
       tab = null
       const captured = identity()
-      clear(update.restored === true)
+      clear(update.kind === 'submit-cleared' ? update.restored === true : undefined)
       if (
         phase === 'cleared' &&
         captured.document === documentId &&
@@ -84,7 +84,7 @@ export function installComposerAdmission(
     phase = 'closed'
     documentId = null
     tab = null
-    clear(false)
+    clear()
   }
   function requestFocus(): void {
     if (phase !== 'open' || documentId == null) return

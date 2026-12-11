@@ -21,6 +21,7 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
 {
     private readonly FocusAdmission _admission = new();
     private bool _hostTransitionInProgress;
+    private FocusTicket? _submissionClear;
 
     internal FocusTicket? Current => _admission.Current;
 
@@ -84,6 +85,7 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
         {
             if (_admission.RevokeHeld(ticket, out var clear))
             {
+                _submissionClear = clear;
                 host.RetirePageWork();
                 TraceRevocation(ticket, clear, "composer-submit");
                 RunPendingCleanupOnHost();
@@ -201,6 +203,8 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
 
         while (_admission.TryGetPendingCleanup(out FocusTicket? clear))
         {
+            bool submission = clear is { } retired && _submissionClear?.SameRevision(retired) == true;
+            _submissionClear = null;
             bool restored;
             _hostTransitionInProgress = true;
             try
@@ -214,13 +218,13 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
                 _hostTransitionInProgress = false;
             }
             if (_admission.CompleteCleanup(clear) && clear.HasValue)
-                Publish("clear", clear.Value, restored);
+                Publish(submission ? "submit-cleared" : "clear", clear.Value, restored);
         }
     }
 
     private void Publish(string kind, FocusTicket ticket, bool restored = false)
     {
-        host.Trace("focus-" + kind, ticket, kind == "clear" ? $" restored={restored}" : null);
+        host.Trace("focus-" + kind, ticket, kind is "clear" or "submit-cleared" ? $" restored={restored}" : null);
         host.Publish(kind, ticket, restored);
     }
 }

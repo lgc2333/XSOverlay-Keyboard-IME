@@ -79,7 +79,6 @@ window.messages = [];
 for (const eventType of ['pointerdown', 'click']) {
   document.getElementById('keyboard-voice-send').addEventListener(eventType, (event) => {
     event.preventDefault();
-    document.getElementById('keyboard-voice-input').blur();
     window.messages.push('native-submit');
   });
 }

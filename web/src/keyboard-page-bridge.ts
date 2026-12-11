@@ -9,6 +9,7 @@ interface HostMessage {
   sender: string
   command: string
   jsonData: string
+  rawData?: string
 }
 
 export interface OperationBodies {
@@ -71,6 +72,20 @@ function receive(event: MessageEvent<string>): void {
   if (message.command === 'UpdateSettings') settings = JSON.parse(message.jsonData)
   if (message.command === 'UpdateKeyboardConfiguration')
     configuration = JSON.parse(message.jsonData)
+  if (message.command === 'KeyboardTextSent') {
+    window.__xsoKeyboardIme?.completeSubmit()
+    return
+  }
+  if (message.command === 'VRChatChatboxTextResult') {
+    try {
+      const result: { success?: boolean } | null =
+        JSON.parse(message.jsonData ?? 'null') ?? JSON.parse(message.rawData ?? 'null')
+      if (result?.success === true) window.__xsoKeyboardIme?.completeSubmit()
+    } catch {
+      // A malformed native result does not confirm delivery.
+    }
+    return
+  }
   if (message.command !== fromHost) return
   const operation: HostOperation = JSON.parse(message.jsonData)
   if (operation.bridge !== bridge) return

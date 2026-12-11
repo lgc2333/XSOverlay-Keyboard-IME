@@ -21,7 +21,7 @@ test('a Return relayed by the IME goes to native submit without asking the IME a
   await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
   expect(keyboard.focusMessages('return')).toHaveLength(0)
   expect(await nativeSubmits(page)).toBe(0)
-  keyboard.focus('clear', 2, { restored: true })
+  keyboard.focus('submit-cleared', 2, { restored: true })
   await expect.poll(() => nativeSubmits(page)).toBe(1)
 })
 

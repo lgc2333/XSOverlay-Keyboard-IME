@@ -89,8 +89,6 @@ export function routeComposerReturn(
     point: { clientX: number; clientY: number },
   ): void {
     if (presses.has(id) || window.__xsoKeyboardImeHost == null) return
-    event.preventDefault()
-    event.stopImmediatePropagation()
     let repeat: NativeRepeatController | undefined
     let nativeInput: NativeKeyboardInput | undefined
     let firstTaken = false

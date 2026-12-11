@@ -30,6 +30,11 @@ export function installKeyboardIme(releaseKeyboardInputFocus: () => void): void 
   const nativeOperations = nativeKeyOperations()
   const returnRouting = routeComposerReturn(submit.defer, nativeOperations.isRelayed)
   const refreshChatbox = chatbox.refresh
+  function endEditing(): void {
+    // Blurring the DOM input does not release XSOverlay's virtual keyboard target.
+    releaseKeyboardInputFocus()
+    releaseComposerFocus()
+  }
   keepComposerFocus((active) => {
     if (!active) {
       setImeComposing(false)
@@ -43,23 +48,25 @@ export function installKeyboardIme(releaseKeyboardInputFocus: () => void): void 
     bar.render(null)
     requestCancel()
   })
-  const admission = installComposerAdmission((restored) => {
+  const admission = installComposerAdmission((submitRestored) => {
     nativeOperations.cancelNativeKey()
     returnRouting.cancel()
     setImeComposing(false)
     clearPreedit()
     bar.render(null)
     switchKey.setActive(false)
-    submit.clear(restored)
-    // Blurring the DOM input does not release XSOverlay's virtual keyboard target.
-    releaseKeyboardInputFocus()
-    releaseComposerFocus()
+    submit.clear(submitRestored === true)
+    if (submitRestored === undefined) endEditing()
   }, chatbox.beginEditing, nativeOperations.cancelNativeKey)
 
   window.__xsoKeyboardIme = {
     ...admission,
     ...nativeOperations,
     refreshChatbox,
+    completeSubmit: () => {
+      notice.setSubmitFailed(false)
+      if (hasComposerFocus()) endEditing()
+    },
     setPreeditPlacement,
     setKeyboardFormat: switchKey.setKeyboardFormat,
     resolveReturn: returnRouting.resolve,
