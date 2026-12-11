@@ -11,7 +11,7 @@ interface HostMessage {
   jsonData: string
 }
 
-interface OperationBodies {
+export interface OperationBodies {
   bind: { document: string; generation: number }
   unbind: string
   focus: FocusUpdate

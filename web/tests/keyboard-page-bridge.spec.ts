@@ -28,6 +28,11 @@ test('the production bridge resumes reporting after XSOverlay replaces its socke
   await composer.press('Backspace')
   await expect.poll(() => keyboard.messages('nativeDone')).toEqual([{ id: '4', result: 'observed' }])
   await expect(composer).toHaveValue('draf')
+  expect(keyboard.reports()).toEqual(expect.arrayContaining([
+    { bridge: current, kind: 'bound', body: 'current-document' },
+    { bridge: current, kind: 'chatbox', body: expect.objectContaining({ active: true, text: 'draft' }) },
+    { bridge: current, kind: 'nativeDone', body: { id: '4', result: 'observed' } },
+  ]))
 })
 
 test('clearing the composer releases the native keyboard owner before acknowledging the clear', async ({ page, request, keyboard }) => {

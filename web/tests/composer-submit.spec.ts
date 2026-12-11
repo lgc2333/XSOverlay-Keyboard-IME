@@ -9,7 +9,7 @@ test('replays the native send after the host restores the old focus target', asy
   ])
   expect(await nativeSubmits(page)).toBe(0)
 
-  keyboard.focus('clear', 2, 0, true)
+  keyboard.focus('clear', 2, { restored: true })
   await expect.poll(() => nativeSubmits(page)).toBe(1)
 })
 
@@ -20,7 +20,7 @@ test('shows an error and preserves the draft when the old focus cannot be restor
   await page.locator('#keyboard-voice-send').click()
   await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
 
-  keyboard.focus('clear', 2, 0, false)
+  keyboard.focus('clear', 2, { restored: false })
   await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
   await expect(page.getByRole('status')).toBeVisible()
   await expect(composer).toHaveValue('draft')
@@ -43,8 +43,8 @@ for (const input of ['pointer', 'touch'] as const) {
       expect(await nativeFeedback()).toBe(0)
       expect(await returnSounds(page)).toBe(0)
 
-      keyboard.focus('clear', 2, 0, restored)
-      keyboard.focus('clear', 2, 0, restored)
+      keyboard.focus('clear', 2, { restored })
+      keyboard.focus('clear', 2, { restored })
       await expect.poll(() => keyboard.focusMessages('cleared').filter((entry) => entry.revision === 2)).toHaveLength(2)
       await expect(composer).not.toBeFocused()
       if (restored) {

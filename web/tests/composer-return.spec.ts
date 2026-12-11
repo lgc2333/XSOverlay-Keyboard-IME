@@ -40,7 +40,7 @@ for (const input of ['DOM', 'pointer', 'touch'] as const) {
       } else {
         await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
         expect(await nativeSubmits(page)).toBe(0)
-        keyboard.focus('clear', 2, 0, true)
+        keyboard.focus('clear', 2, { restored: true })
         await expect.poll(() => nativeSubmits(page)).toBe(1)
         await expect(composer).not.toBeFocused()
       }
@@ -84,7 +84,7 @@ test('Return waits for the host decision and preserves repeated DOM Enter events
   decideReturn(keyboard, returnRequests(keyboard)[1]!.index, false)
   await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
   expect(await nativeSubmits(page)).toBe(0)
-  keyboard.focus('clear', 2, 0, true)
+  keyboard.focus('clear', 2, { restored: true })
   await expect.poll(() => nativeSubmits(page)).toBe(1)
   await expect(composer).not.toBeFocused()
 })
@@ -98,12 +98,16 @@ test('losing page focus cancels pending Return while the installed controller lo
   await expect.poll(() => returnRequests(keyboard)).toHaveLength(1)
   const [pending] = returnRequests(keyboard)
   const loaded = page.waitForResponse((response) => response.url().endsWith(inputModule))
+  const settled = controllerSettled(page, false)
 
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   await expect.poll(() => keyboard.focusMessages('cancel-focus')).toMatchObject([{ cancelReason: 'window-blur' }])
   decideReturn(keyboard, pending!.index, false)
+  await keyboard.flush()
   unblock()
   expect((await loaded).ok()).toBe(true)
+  await settled
+  await keyboard.flush()
 
   expect(await nativeSubmits(page)).toBe(0)
   expect(keyboard.focusMessages('submit')).toHaveLength(0)
@@ -129,8 +133,11 @@ for (const input of ['pointer', 'touch'] as const) {
       decideReturn(keyboard, first!.index, true)
       await expect.poll(() => returnSounds(page)).toBe(1)
       const loaded = page.waitForResponse((response) => response.url().endsWith(inputModule))
+      const settled = controllerSettled(page, failure)
       unblock()
       expect((await loaded).ok()).toBe(true)
+      await settled
+      await keyboard.flush()
 
       expect(returnRequests(keyboard)).toEqual([first])
       expect(await nativeSubmits(page)).toBe(0)
@@ -141,7 +148,7 @@ for (const input of ['pointer', 'touch'] as const) {
         await expect.poll(() => returnRequests(keyboard)).toHaveLength(2)
         decideReturn(keyboard, returnRequests(keyboard)[1]!.index, false)
         await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
-        keyboard.focus('clear', 2, 0, true)
+        keyboard.focus('clear', 2, { restored: true })
         await expect.poll(() => nativeSubmits(page)).toBe(1)
       }
     })
@@ -160,7 +167,7 @@ test('held VR Return keeps producing host requests and stops on release', async 
   }
   await page.mouse.up()
   const released = returnRequests(keyboard).length
-  // The installed controller repeats every 55 ms after the initial hold.
+  // Observe through several repeat periods after release.
   await page.waitForTimeout(150)
   expect(returnRequests(keyboard)).toHaveLength(released)
   await expect(page.locator('#keyboard-voice-input')).toBeFocused()
@@ -182,4 +189,9 @@ async function delayController(page: import('@playwright/test').Page, failure = 
       await route.continue()
   })
   return { started, unblock }
+}
+
+function controllerSettled(page: import('@playwright/test').Page, failure: boolean) {
+  const diagnostic = failure ? 'Return repeat unavailable' : 'Return controller ready'
+  return page.waitForEvent('console', { predicate: (message) => message.text().includes(diagnostic) })
 }

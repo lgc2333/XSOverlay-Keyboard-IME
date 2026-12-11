@@ -18,18 +18,18 @@ test('the preedit dropdown reports each selection and follows the setting report
   settings.send(command, 'CandidateBar')
   await expect(dropdown).toBeEnabled()
   await expect(dropdown).toHaveText('Left of candidates')
-
-  await dropdown.click()
-  await page.getByRole('option', { name: 'Above the text box' }).click()
-  await expect.poll(valuesSent).toEqual([null, 'AboveComposer'])
   settings.send(command, 'AboveComposer')
   await expect(dropdown).toHaveText('Above the text box')
 
   await dropdown.click()
   await page.getByRole('option', { name: 'Left of candidates' }).click()
-  await expect.poll(valuesSent).toEqual([null, 'AboveComposer', 'CandidateBar'])
+  await expect.poll(valuesSent).toEqual([null, 'CandidateBar'])
   settings.send(command, 'CandidateBar')
   await expect(dropdown).toHaveText('Left of candidates')
+
+  await dropdown.click()
+  await page.getByRole('option', { name: 'Above the text box' }).click()
+  await expect.poll(valuesSent).toEqual([null, 'CandidateBar', 'AboveComposer'])
 })
 
 test('a host placement update moves live preedit and restores the original top padding', async ({ page }) => {

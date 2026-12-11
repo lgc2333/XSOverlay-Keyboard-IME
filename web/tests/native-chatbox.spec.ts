@@ -135,7 +135,7 @@ test('matching focus confirmation reopens a draft after a preceding success refr
   await expect.poll(() => keyboard.focusMessages('return')).toHaveLength(1)
   keyboard.operation('return', { id: keyboard.focusMessages('return')[0]!.index, taken: false })
   await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
-  keyboard.focus('clear', 2, 0, true)
+  keyboard.focus('clear', 2, { restored: true })
   await expect(input).toHaveAttribute('aria-busy', 'true')
   keyboard.focus('open', 2)
   await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }))
@@ -149,11 +149,11 @@ test('matching focus confirmation reopens a draft after a preceding success refr
   keyboard.operation('chatbox', { revision: 1, success: true, error: null })
   await expect.poll(snapshot).toMatchObject({ revision: 1, active: false, text: 'new draft' })
 
-  keyboard.focus('held', 2, 1)
+  keyboard.focus('held', 2, { request: 1 })
   await input.fill('newer draft')
   await expect.poll(snapshot).toMatchObject({ revision: 1, active: false, text: 'newer draft' })
 
-  keyboard.focus('held', 2, 2)
+  keyboard.focus('held', 2, { request: 2 })
   await expect.poll(snapshot).toMatchObject({ revision: 1, active: true, text: 'newer draft' })
 })
 

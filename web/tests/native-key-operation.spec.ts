@@ -21,7 +21,7 @@ test('a Return relayed by the IME goes to native submit without asking the IME a
   await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
   expect(keyboard.focusMessages('return')).toHaveLength(0)
   expect(await nativeSubmits(page)).toBe(0)
-  keyboard.focus('clear', 2, 0, true)
+  keyboard.focus('clear', 2, { restored: true })
   await expect.poll(() => nativeSubmits(page)).toBe(1)
 })
 
@@ -49,7 +49,7 @@ test('an early submission waits for Backspace and acknowledges its default actio
   await input.fill('ab')
   await arm(keyboard, '1', 0x08)
   keyboard.operation('nativeKeySubmitted', '1')
-  await page.waitForTimeout(25)
+  await keyboard.flush()
   expect(results(keyboard, '1')).toEqual([])
   await page.keyboard.press('Backspace')
   await expect(input).toHaveValue('a')

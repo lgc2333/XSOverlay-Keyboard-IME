@@ -9,6 +9,17 @@ const idle = {
   selectionStart: 0, selectionEnd: 0,
 }
 
+async function showComposition(keyboard, view) {
+  keyboard.operation('composition', view)
+  await keyboard.flush()
+}
+
+async function expectInsertion(keyboard, text, outcome) {
+  const id = keyboard.messages('inserted').length + 1
+  keyboard.operation('insert', { id, text })
+  await expect.poll(() => keyboard.messages('inserted').at(-1)).toEqual({ id, outcome, ok: outcome === 'inserted' })
+}
+
 test.beforeEach(async ({ page, request, keyboard }) => {
   test.skip(!await (await request.get('/native-keyboard-available')).json(), 'Requires installed XSOverlay modules.')
 
@@ -34,7 +45,7 @@ test.beforeEach(async ({ page, request, keyboard }) => {
   await keyboard.holdComposer()
 })
 
-test('preedit keeps the native value, selection, input events and toolbar unchanged', async ({ page }) => {
+test('preedit keeps the native value, selection, input events and toolbar unchanged', async ({ page, keyboard }) => {
   await page.locator('#keyboard-voice-input').fill('before SELECT after')
   const before = await page.evaluate(() => {
     const input = document.getElementById('keyboard-voice-input')
@@ -44,7 +55,7 @@ test('preedit keeps the native value, selection, input events and toolbar unchan
     return document.getElementById('keyboard-toolbar-row').getBoundingClientRect().toJSON()
   })
   for (const view of [composing, { ...composing, selectionStart: 0, selectionEnd: 0 }, idle]) {
-    await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), view)
+    await showComposition(keyboard, view)
     await expect(page.locator('#keyboard-voice-input')).toHaveValue('before SELECT after')
     expect(await page.evaluate(() => {
       const input = document.getElementById('keyboard-voice-input')
@@ -54,10 +65,10 @@ test('preedit keeps the native value, selection, input events and toolbar unchan
   }
 })
 
-test('preedit sits before the candidates and keeps its width as the caret moves', async ({ page }) => {
+test('preedit sits before the candidates and keeps its width as the caret moves', async ({ page, keyboard }) => {
   const dimensions = []
   for (const selectionStart of [0, 2, 5]) {
-    await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), { ...composing, preedit: 'office', selectionStart, selectionEnd: selectionStart })
+    await showComposition(keyboard, { ...composing, preedit: 'office', selectionStart, selectionEnd: selectionStart })
     dimensions.push(await page.locator('#keyboard-ime-preedit').evaluate(tab => ({
       width: tab.getBoundingClientRect().width,
       height: tab.getBoundingClientRect().height,
@@ -73,32 +84,31 @@ test('preedit sits before the candidates and keeps its width as the caret moves'
   expect(dimensions[0]).toMatchObject({ height: 48, paddingLeft: '12px', paddingRight: '12px', nodes: 2, beforeCandidates: true, sameRow: true })
 })
 
-test('long preedit clips only its content and scrolls to the reported caret', async ({ page }) => {
-  await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), { ...composing, preedit: 'abcdefghijklmnop'.repeat(20), selectionStart: 320, selectionEnd: 320 })
+test('long preedit clips only its content and scrolls to the reported caret', async ({ page, keyboard }) => {
+  await showComposition(keyboard, { ...composing, preedit: 'abcdefghijklmnop'.repeat(20), selectionStart: 320, selectionEnd: 320 })
   const end = await page.locator('#keyboard-ime-preedit').evaluate(tab => ({
     width: tab.offsetWidth, scroll: tab.firstElementChild.scrollLeft,
   }))
   expect(end.scroll).toBeGreaterThan(0)
   expect(end.width).toBeLessThanOrEqual(200)
   await expect(page.locator('.ime-candidate')).toBeVisible()
-  await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), { ...composing, preedit: 'abcdefghijklmnop'.repeat(20), selectionStart: 0, selectionEnd: 0 })
+  await showComposition(keyboard, { ...composing, preedit: 'abcdefghijklmnop'.repeat(20), selectionStart: 0, selectionEnd: 0 })
   expect(await page.locator('.ime-preedit-viewport').evaluate(node => node.scrollLeft)).toBe(0)
 })
 
-test('growing preedit keeps the unchanged selected candidate in view', async ({ page }) => {
+test('growing preedit keeps the unchanged selected candidate in view', async ({ page, keyboard }) => {
   const view = {
     ...composing,
     candidates: Array.from({ length: 12 }, (_, index) => `候補選択 ${index + 1}`),
     selected: 10,
   }
-  const show = (composition) => page.evaluate(value => window.__xsoKeyboardIme.showComposition(value), composition)
   const selected = page.locator('.ime-candidate.ime-selected')
   const selectedFits = () => selected.evaluate(candidate => {
     const item = candidate.getBoundingClientRect()
     const viewport = candidate.parentElement.getBoundingClientRect()
     return item.left >= viewport.left - 1 && item.right <= viewport.right + 1
   })
-  await show(view)
+  await showComposition(keyboard, view)
   const initialWidth = await selected.evaluate(candidate => {
     const viewport = candidate.parentElement
     const overflow = candidate.getBoundingClientRect().right - viewport.getBoundingClientRect().right
@@ -106,66 +116,64 @@ test('growing preedit keeps the unchanged selected candidate in view', async ({ 
     return viewport.clientWidth
   })
   await expect.poll(selectedFits).toBe(true)
-  await show({ ...view, preedit: 'abcdefghijklmnop'.repeat(20) })
+  await showComposition(keyboard, { ...view, preedit: 'abcdefghijklmnop'.repeat(20) })
   expect(await selected.evaluate(candidate => candidate.parentElement.clientWidth)).toBeLessThan(initialWidth)
   await expect.poll(selectedFits).toBe(true)
 })
 
 test('a result replaces the current native selection while newer preedit remains active', async ({ page, keyboard }) => {
   await page.locator('#keyboard-voice-input').fill('before SELECT after')
-  await page.evaluate(view => {
-    document.getElementById('keyboard-voice-input').setSelectionRange(7, 13)
-    window.__xsoKeyboardIme.showComposition(view)
-  }, composing)
-  expect(await page.evaluate(() => window.__xsoKeyboardIme.insertText('你'))).toBe('inserted')
+  await page.locator('#keyboard-voice-input').evaluate(input => input.setSelectionRange(7, 13))
+  keyboard.operation('composition', composing)
+  await expectInsertion(keyboard, '你', 'inserted')
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('before 你 after')
   await expect(page.locator('#keyboard-ime-preedit')).toBeVisible()
-  await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), { ...composing, preedit: 'hao' })
+  await showComposition(keyboard, { ...composing, preedit: 'hao' })
   await expect(page.locator('#keyboard-ime-preedit')).toHaveText('hao')
   expect(keyboard.focusMessages('cancel-composition')).toHaveLength(0)
 })
 
-test('blur clears immediately and drops results without replay after refocus', async ({ page }) => {
-  await page.evaluate(view => {
-    window.__xsoKeyboardIme.showComposition(view)
-    document.getElementById('keyboard-voice-input').blur()
-  }, composing)
-  await expect(page.locator('#keyboard-ime-preedit')).toBeHidden()
-  expect(await page.evaluate(() => window.__xsoKeyboardIme.insertText('旧提交'))).toBe('focus-lost')
+test('blur clears immediately and drops results without replay after refocus', async ({ page, keyboard }) => {
+  await showComposition(keyboard, composing)
+  const preedit = page.locator('#keyboard-ime-preedit')
+  await expect(preedit).toBeVisible()
+  await page.locator('#keyboard-voice-input').blur()
+  await expect(preedit).toBeHidden()
+  await expectInsertion(keyboard, '旧提交', 'focus-lost')
   await page.locator('#keyboard-voice-input').focus()
   await expect(page.locator('#keyboard-ime-preedit')).toBeHidden()
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('')
-  expect(await page.evaluate(() => window.__xsoKeyboardIme.insertText('当前'))).toBe('inserted')
+  await expectInsertion(keyboard, '当前', 'inserted')
 })
 
-test('native input reentry cannot turn an external clear into acknowledged insertion', async ({ page }) => {
-  await page.evaluate(view => {
-    window.__xsoKeyboardIme.showComposition(view)
+test('native input reentry cannot turn an external clear into acknowledged insertion', async ({ page, keyboard }) => {
+  await showComposition(keyboard, composing)
+  await page.evaluate(() => {
     document.getElementById('keyboard-voice-input').addEventListener('input', event => {
       event.target.value = ''
     }, { once: true })
-  }, composing)
-  expect(await page.evaluate(() => window.__xsoKeyboardIme.insertText('被清空'))).toBe('rejected')
+  })
+  await expectInsertion(keyboard, '被清空', 'rejected')
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('')
   await expect(page.locator('#keyboard-ime-preedit')).toBeHidden()
 })
 
 test('external caret movement cancels without restoring an old selection', async ({ page, keyboard }) => {
   await page.locator('#keyboard-voice-input').fill('abcdef')
-  await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), composing)
+  await showComposition(keyboard, composing)
   await page.keyboard.press('ArrowLeft')
   await expect(page.locator('#keyboard-ime-preedit')).toBeHidden()
   expect(await page.locator('#keyboard-voice-input').evaluate(input => input.selectionStart)).toBe(5)
   await expect.poll(() => keyboard.focusMessages('cancel-composition')).toHaveLength(1)
 })
 
-test('preedit updates preserve undo through repeated native commits', async ({ page }) => {
+test('preedit updates preserve undo through repeated native commits', async ({ page, keyboard }) => {
   await page.keyboard.type('base')
   for (const text of ['你', '好', '啊']) {
-    await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), composing)
-    await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), { ...composing, preedit: 'next' })
-    await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), idle)
-    expect(await page.evaluate(text => window.__xsoKeyboardIme.insertText(text), text)).toBe('inserted')
+    keyboard.operation('composition', composing)
+    keyboard.operation('composition', { ...composing, preedit: 'next' })
+    keyboard.operation('composition', idle)
+    await expectInsertion(keyboard, text, 'inserted')
   }
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('base你好啊')
   await page.keyboard.press('Control+z')
@@ -175,45 +183,46 @@ test('preedit updates preserve undo through repeated native commits', async ({ p
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('base你好啊')
 })
 
-test('missing or replaced composers drop results and never restore cached preedit', async ({ page }) => {
-  const outcomes = await page.evaluate(view => {
-    window.__xsoKeyboardIme.showComposition(view)
+test('missing or replaced composers drop results and never restore cached preedit', async ({ page, keyboard }) => {
+  await showComposition(keyboard, composing)
+  await page.evaluate(() => {
     const old = document.getElementById('keyboard-voice-input')
-    const replacement = old.cloneNode()
-    replacement.value = 'current'
+    window.removedComposer = old
     old.remove()
-    const missing = window.__xsoKeyboardIme.insertText('lost')
+  })
+  await expectInsertion(keyboard, 'lost', 'focus-lost')
+  await page.evaluate(() => {
+    const replacement = window.removedComposer.cloneNode()
+    replacement.value = 'current'
     document.getElementById('keyboard-composer-wrap').prepend(replacement)
     replacement.focus()
     replacement.setSelectionRange(3, 3)
-    const current = window.__xsoKeyboardIme.insertText('新')
-    return [missing, current, old.value]
-  }, composing)
-  expect(outcomes).toEqual(['focus-lost', 'inserted', ''])
+  })
+  await expectInsertion(keyboard, '新', 'inserted')
+  expect(await page.evaluate(() => window.removedComposer.value)).toBe('')
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('cur新rent')
   await expect(page.locator('#keyboard-ime-preedit')).toBeHidden()
 })
 
-test('execCommand claiming success without an exact native value and caret is rejected', async ({ page }) => {
+test('execCommand claiming success without an exact native value and caret is rejected', async ({ page, keyboard }) => {
   await page.locator('#keyboard-voice-input').fill('keep')
-  const outcome = await page.evaluate(() => {
+  await page.evaluate(() => {
     document.execCommand = () => true
-    return window.__xsoKeyboardIme.insertText('missing')
   })
-  expect(outcome).toBe('rejected')
+  await expectInsertion(keyboard, 'missing', 'rejected')
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('keep')
 })
 
-test('input-handler focus loss rejects acknowledgement without restoring focus or overwriting its edit', async ({ page }) => {
+test('input-handler focus loss rejects acknowledgement without restoring focus or overwriting its edit', async ({ page, keyboard }) => {
   await page.locator('#keyboard-voice-input').fill('keep')
-  await page.evaluate(view => {
-    window.__xsoKeyboardIme.showComposition(view)
+  await showComposition(keyboard, composing)
+  await page.evaluate(() => {
     document.getElementById('keyboard-voice-input').addEventListener('input', event => {
       event.target.value = 'external'
       document.getElementById('key-F1').focus()
     }, { once: true })
-  }, composing)
-  expect(await page.evaluate(() => window.__xsoKeyboardIme.insertText('result'))).toBe('rejected')
+  })
+  await expectInsertion(keyboard, 'result', 'rejected')
   await expect(page.locator('#keyboard-voice-input')).toHaveValue('external')
   await expect(page.locator('#key-F1')).toBeFocused()
   await expect(page.locator('#keyboard-ime-preedit')).toBeHidden()
