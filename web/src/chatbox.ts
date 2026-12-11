@@ -70,12 +70,8 @@ export function observeChatbox(
         revision = nextRevision
         previous = ''
         // Success precedes native blur. A fresh snapshot must not reopen this edit.
-        if (success) {
-          completed = true
-          showSubmitFailure(false)
-        } else if (error != null) {
-          showSubmitFailure(true, error)
-        }
+        if (success) completed = true
+        if (success || error != null) showSubmitFailure(error != null, error)
       }
       refresh()
     },

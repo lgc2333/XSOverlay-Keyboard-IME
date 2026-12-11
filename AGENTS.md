@@ -91,9 +91,9 @@ pnpm --dir web test
 - [加载器 README](BepInEx-XSOverlay/README.md) 说明未验证构建的警告、配套 .NET 运行时要求和恢复步骤。手动运行 `dotnet build` 时，可用 `-p:LoaderDir=<path>` 指向解压后的 `BepInEx/core`。
 - 主线程工作在 `HostCommands.Update` 的补丁中执行。CEF 桥接通过键盘页自己的 WebSocket 传送消息。
 - 输入法的中英状态归用户：绝不从代码切它，也绝不读模式。按输入法是否组字来分流按键。见 ADR 0026。
-- 修改 ChatBox 广播或正式发送衔接前读 [0052](docs/adr/0052-broadcast-chatbox-previews-and-keep-native-submission.md)。Beta 724 的 composer 没有原生错误条，插件在提示节点显示正式发送、超限和前台恢复的失败原因。
-- 修改宿主前台寿命或 composer 失焦路径前读 [0050](docs/adr/0050-hold-the-host-focus-for-the-composer.md)。
-- 修改原生编辑键的送达确认前读 [0066](docs/adr/0066-acknowledge-native-keys-after-browser-events.md)。
+- 修改 ChatBox 广播或正式发送衔接前读 [0052](docs/adr/0052-broadcast-chatbox-previews-and-keep-native-submission.md) 和 [0062](docs/adr/0062-end-chatbox-editing-after-successful-send.md)。Beta 724 的 composer 没有原生错误条，插件在提示节点显示正式发送、超限和前台恢复的失败原因。
+- 修改前台租约、composer 失焦或撤销后重开的路径前读 [0050](docs/adr/0050-hold-the-host-focus-for-the-composer.md) 和 [0060](docs/adr/0060-create-refocus-requests-when-page-input-arrives.md)。
+- 修改原生编辑键与写回的排序、送达确认或清理前读 [0054](docs/adr/0054-write-ordinary-text-through-host-results.md)、[0057](docs/adr/0057-apply-ime-results-to-the-current-composer.md) 和 [0066](docs/adr/0066-acknowledge-native-keys-after-browser-events.md)。
 - 从 Steam 库页面退出 XSOverlay 后再部署，运行中的进程会锁定 `IngameIME.dll`。
 
 ## 规则

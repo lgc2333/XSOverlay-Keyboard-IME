@@ -1,4 +1,5 @@
 import { expect, test } from './browser-test'
+import type { Page } from '@playwright/test'
 
 declare global {
   interface Window {
@@ -174,6 +175,73 @@ test('an unsuccessful native send preserves the draft and shows the original fai
   await input.fill('edited draft')
   await expect(page.locator('#keyboard-ime-notice')).toHaveCount(0)
 })
+
+test('a mixed native result ends the edit and still displays the final failure', async ({ page }) => {
+  await page.locator('#keyboard-voice-input').fill('draft')
+  await expect.poll(() => latestSnapshot(page)).toMatchObject({ active: true, text: 'draft' })
+
+  const reason = 'The VRChat OSC service is unavailable.'
+  await page.evaluate((message) => window.__xsoKeyboardIme!.refreshChatbox(1, true, message), reason)
+
+  await expect.poll(() => latestSnapshot(page)).toMatchObject({ revision: 1, active: false })
+  await expect(page.locator('#keyboard-ime-notice')).toHaveText(reason)
+})
+
+test('matching focus confirmation reopens a draft after a preceding success refresh', async ({ page }) => {
+  const input = page.locator('#keyboard-voice-input')
+  await page.evaluate(() => {
+    const api = window.__xsoKeyboardIme!
+    api.bindFocus('chatbox-test', 1, api.focusDocument)
+    const identity = { document: 'chatbox-test', revision: 1, request: 0 }
+    api.applyFocus({ ...identity, kind: 'clear' })
+    api.applyFocus({ ...identity, kind: 'open' })
+  })
+  await input.click()
+  await page.evaluate(() => {
+    window.__xsoKeyboardIme!.applyFocus({ document: 'chatbox-test', revision: 1, request: 1, kind: 'held' })
+  })
+  await input.fill('earlier message')
+  await input.press('Enter')
+  await page.evaluate(() => {
+    const prefix = 'xso-keyboard-ime focus '
+    const request = window.messages
+      .filter((message) => message.startsWith(prefix))
+      .map((message) => JSON.parse(message.slice(prefix.length)))
+      .find((message) => message.kind === 'return')
+    const api = window.__xsoKeyboardIme!
+    api.resolveReturn(request.index, false)
+    const identity = { document: 'chatbox-test', revision: 2, request: 0 }
+    api.applyFocus({ ...identity, kind: 'clear', restored: true })
+    api.applyFocus({ ...identity, kind: 'open' })
+  })
+  await expect(input).toHaveAttribute('aria-busy', 'true')
+  await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }))
+
+  await input.click()
+  await input.fill('new draft')
+  await expect.poll(() => latestSnapshot(page)).toMatchObject({ revision: 0, active: true, text: 'new draft' })
+
+  await page.evaluate(() => window.__xsoKeyboardIme!.refreshChatbox(1, true))
+  await expect.poll(() => latestSnapshot(page)).toMatchObject({ revision: 1, active: false, text: 'new draft' })
+
+  await page.evaluate(() => {
+    window.__xsoKeyboardIme!.applyFocus({ document: 'chatbox-test', revision: 2, request: 1, kind: 'held' })
+  })
+  await expect.poll(() => latestSnapshot(page)).toMatchObject({ revision: 1, active: false, text: 'new draft' })
+
+  await page.evaluate(() => {
+    window.__xsoKeyboardIme!.applyFocus({ document: 'chatbox-test', revision: 2, request: 2, kind: 'held' })
+  })
+  await expect.poll(() => latestSnapshot(page)).toMatchObject({ revision: 1, active: true, text: 'new draft' })
+})
+
+async function latestSnapshot(page: Page): Promise<{ revision: number; active: boolean; text: string } | null> {
+  return page.evaluate(() => {
+    const prefix = 'xso-keyboard-ime chatbox '
+    const message = window.messages.filter((message) => message.startsWith(prefix)).at(-1)
+    return message == null ? null : JSON.parse(message.slice(prefix.length))
+  })
+}
 
 for (const refreshFirst of [true, false]) {
   test(`successful send stays inactive before delayed native blur (refresh first: ${refreshFirst})`, async ({

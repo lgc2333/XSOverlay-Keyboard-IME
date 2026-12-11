@@ -25,7 +25,9 @@ namespace XSOverlayKeyboardIme.Takeover
         private enum Phase
         {
             Detached,
+            Detaching,
             Clearing,
+            AwaitingPage,
             Open,
             Acquiring,
             Held,
@@ -35,13 +37,12 @@ namespace XSOverlayKeyboardIme.Takeover
         private Phase _phase;
         private FocusTicket _ticket;
 
-        internal FocusTicket Bind(string document)
+        internal void Bind(string document)
         {
             lock (_sync)
             {
                 _ticket = new FocusTicket(document, 1);
                 _phase = Phase.Clearing;
-                return _ticket;
             }
         }
 
@@ -49,7 +50,7 @@ namespace XSOverlayKeyboardIme.Takeover
         {
             lock (_sync)
             {
-                _phase = Phase.Detached;
+                _phase = Phase.Detaching;
                 _ticket = default;
             }
         }
@@ -58,7 +59,7 @@ namespace XSOverlayKeyboardIme.Takeover
         {
             lock (_sync)
             {
-                if (_phase != Phase.Clearing || !_ticket.SameRevision(ticket))
+                if (_phase != Phase.AwaitingPage || !_ticket.SameRequest(ticket))
                     return false;
                 _phase = Phase.Open;
                 return true;
@@ -109,26 +110,28 @@ namespace XSOverlayKeyboardIme.Takeover
             }
         }
 
-        internal bool IsClearing(FocusTicket ticket)
+        internal bool TryGetPendingCleanup(out FocusTicket? clear)
         {
             lock (_sync)
-                return _phase == Phase.Clearing && _ticket.SameRevision(ticket);
-        }
-
-        internal bool Detached
-        {
-            get
             {
-                lock (_sync)
-                    return _phase == Phase.Detached;
+                clear = _phase == Phase.Clearing ? _ticket : (FocusTicket?)null;
+                return clear.HasValue || _phase == Phase.Detaching;
             }
         }
-        internal FocusTicket? PendingClear
+
+        internal bool CompleteCleanup(FocusTicket? clear)
         {
-            get
+            lock (_sync)
             {
-                lock (_sync)
-                    return _phase == Phase.Clearing ? _ticket : (FocusTicket?)null;
+                if (_phase == Phase.Detaching && !clear.HasValue)
+                {
+                    _phase = Phase.Detached;
+                    return true;
+                }
+                if (_phase != Phase.Clearing || !clear.HasValue || !_ticket.SameRevision(clear.Value))
+                    return false;
+                _phase = Phase.AwaitingPage;
+                return true;
             }
         }
 
@@ -138,11 +141,17 @@ namespace XSOverlayKeyboardIme.Takeover
                 return RevokeLocked(out retired, out clear);
         }
 
-        internal bool Revoke(FocusTicket ticket, out FocusTicket clear)
+        internal bool RevokeHeld(FocusTicket ticket, out FocusTicket clear) =>
+            RevokeCurrent(ticket, Phase.Held, out clear);
+
+        internal bool RejectAcquisition(FocusTicket ticket, out FocusTicket clear) =>
+            RevokeCurrent(ticket, Phase.Acquiring, out clear);
+
+        private bool RevokeCurrent(FocusTicket ticket, Phase phase, out FocusTicket clear)
         {
             lock (_sync)
             {
-                if (_phase != Phase.Held || !_ticket.SameRequest(ticket))
+                if (_phase != phase || !_ticket.SameRequest(ticket))
                 {
                     clear = default;
                     return false;
@@ -152,16 +161,15 @@ namespace XSOverlayKeyboardIme.Takeover
             }
         }
 
-        internal bool Cancel(FocusTicket ticket, out FocusTicket clear)
+        internal bool Cancel(FocusTicket ticket)
         {
             lock (_sync)
             {
-                clear = default;
                 if (!_ticket.SameRevision(ticket) || ticket.Request <= 0)
                     return false;
                 if (_phase != Phase.Open && !_ticket.SameRequest(ticket))
                     return false;
-                return RevokeLocked(out _, out clear);
+                return RevokeLocked(out _, out _);
             }
         }
 
@@ -169,7 +177,7 @@ namespace XSOverlayKeyboardIme.Takeover
         {
             retired = default;
             clear = default;
-            if (_phase == Phase.Detached || _phase == Phase.Clearing)
+            if (_phase is Phase.Detached or Phase.Detaching or Phase.Clearing or Phase.AwaitingPage)
                 return false;
             retired = _ticket;
             _ticket = new FocusTicket(_ticket.Document, _ticket.Revision + 1);

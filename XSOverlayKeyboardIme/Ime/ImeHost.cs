@@ -4,6 +4,7 @@ using System.Threading;
 using XSOverlayKeyboardIme.Diagnostics;
 using XSOverlayKeyboardIme.Input;
 using XSOverlayKeyboardIme.Interop;
+using XSOverlayKeyboardIme.Page;
 using XSOverlayKeyboardIme.Takeover;
 
 namespace XSOverlayKeyboardIme.Ime
@@ -13,20 +14,18 @@ namespace XSOverlayKeyboardIme.Ime
     /// the composition session. See ADR 0005, ADR 0014, ADR 0022, ADR 0035, ADR 0038
     /// and ADR 0039.
     /// </summary>
-    internal sealed class ImeHost
+    internal sealed class ImeHost : IForegroundLeaseHost
     {
         private static ImeHost _current;
 
         private readonly Queue<(KeyStroke Stroke, FocusTicket Owner)> _strokes = new Queue<(KeyStroke, FocusTicket)>();
         private readonly object _strokeLock = new object();
-        private readonly FocusAdmission _focus = new FocusAdmission();
+        private readonly ForegroundLeaseLifecycle _focus;
         private readonly Dictionary<VirtualKey, FocusTicket> _modifierOwners =
             new Dictionary<VirtualKey, FocusTicket>();
         internal Action<string, FocusTicket, bool> FocusChanged;
 
-        private readonly Action<string, Action<bool>> _onCommitted;
-        internal Action<int, bool, Action<bool>> NativeKey;
-        private readonly PageOperationQueue _pageOperations;
+        private readonly PageOperations _pageOperations;
         private readonly Dictionary<int, bool> _browserKeys = new Dictionary<int, bool>();
         private readonly Action<CompositionView> _onView;
         private readonly Action<InputModeView> _onLanguageBarIcon;
@@ -36,35 +35,36 @@ namespace XSOverlayKeyboardIme.Ime
         private volatile CompositionSession _session;
         private InputModeSwitch _modeButton;
         private FocusTicket? _modeOwner;
-        private ForegroundLease _lease;
+        private Win32Foreground _foreground;
         private ImeContext _ime;
         private ImeProfiles _profiles;
         private ImeProfileNotifications _profileNotifications;
         private LanguageProfile? _switchProfile;
         private string _imeName = string.Empty;
-        private volatile bool _composerActive;
         private volatile bool _drainingStrokes;
         private readonly Dictionary<FocusTicket, int> _pendingCompositionKeys = new Dictionary<FocusTicket, int>();
         private int _finished;
-        private bool _acquiringFocus;
-        private bool _endAfterAcquire;
-        private FocusTicket? _deferredAcquire;
 
         private ImeHost(
-            Action<string, Action<bool>> onCommitted,
+            Func<Action<Action>, Action<bool>, PageOperations> createPageOperations,
             Action<CompositionView> onView,
             Action<InputModeView> onLanguageBarIcon,
             Action<ComposerState> onComposerState
         )
         {
-            _onCommitted = onCommitted;
             _onView = onView;
             _onLanguageBarIcon = onLanguageBarIcon;
             _onComposerState = onComposerState;
-            _pageOperations = new PageOperationQueue(
+            _focus = new ForegroundLeaseLifecycle(this);
+            _pageOperations = createPageOperations(
                 action => _window?.Post(action),
-                () => RevokeFocus("page-operation-failed"),
-                () => _window?.Post(HostWindow.StrokeMessage)
+                success =>
+                {
+                    if (success)
+                        _window?.Post(HostWindow.StrokeMessage);
+                    else
+                        _focus.Revoke("page-operation-failed");
+                }
             );
         }
 
@@ -100,13 +100,13 @@ namespace XSOverlayKeyboardIme.Ime
         }
 
         internal static void Start(
-            Action<string, Action<bool>> onCommitted,
+            Func<Action<Action>, Action<bool>, PageOperations> createPageOperations,
             Action<CompositionView> onView,
             Action<InputModeView> onLanguageBarIcon,
             Action<ComposerState> onComposerState
         )
         {
-            var host = new ImeHost(onCommitted, onView, onLanguageBarIcon, onComposerState);
+            var host = new ImeHost(createPageOperations, onView, onLanguageBarIcon, onComposerState);
             _current = host;
 
             var thread = new Thread(host.Run) { IsBackground = true, Name = "XSOverlayKeyboardIme" };
@@ -179,65 +179,34 @@ namespace XSOverlayKeyboardIme.Ime
         {
             // Status reports and automatic focus never grant admission. See ADR 0060.
             if (!active)
-                RevokeFocus("composer-deactivated");
+                _focus.Revoke("composer-deactivated");
         }
 
-        internal void BindComposerDocument(string document)
-        {
-            FocusTicket clear = _focus.Bind(document);
-            _window?.Post(() => ClearFocus(clear));
-        }
+        internal void BindComposerDocument(string document) => _focus.Bind(document);
 
-        internal void ForgetComposerDocument()
+        internal void CloseComposerDocument(string cause)
         {
             _focus.Detach();
-            _window?.Post(() =>
-            {
-                if (_focus.Detached)
-                    EndFocus();
-            });
+            _pageOperations.CleanUpClosedPage(cause);
         }
 
-        internal void HandleFocusMessage(FocusMessage message)
+        internal bool HandleFocusMessage(FocusMessage message)
         {
             FocusTicket ticket = message.Ticket;
             switch (message.Kind)
             {
                 case "cleared":
-                    bool acknowledged = _focus.Acknowledge(ticket);
-                    FocusLog.Debug("page-cleared", ticket, $" accepted={acknowledged}");
-                    if (acknowledged)
-                    {
-                        FocusLog.Debug("focus-open", ticket);
-                        FocusChanged?.Invoke("open", ticket, false);
-                    }
+                    _focus.PageCleared(ticket);
                     break;
                 case "request":
-                    bool accepted = _focus.TryAcquire(ticket);
-                    FocusLog.Debug("focus-request", ticket, $" accepted={accepted}");
-                    if (accepted)
-                        _window?.Post(() => AcquireFocus(ticket));
-                    break;
+                    return _focus.Request(ticket);
                 case "cancel-focus":
-                    bool cancelled = _focus.Cancel(ticket, out FocusTicket clear);
-                    string cause = message.CancelReason is "focusout" or "window-blur" or "document-hidden"
-                        ? message.CancelReason
-                        : "unspecified";
-                    string next = message.NextFocus is "keyboard-key" or "other-element" or "none"
-                        ? message.NextFocus
-                        : "unspecified";
-                    FocusLog.Debug(
-                        "page-cancel",
-                        ticket,
-                        $" cause={cause} next={next} pageUnixMs={message.PageEventUnixMs} accepted={cancelled}"
-                    );
-                    if (cancelled)
-                        _window?.Post(() => ClearFocus(clear));
+                    _focus.Cancel(message);
                     break;
                 case "profile":
                     _window?.Post(() =>
                     {
-                        if (CanSend(ticket))
+                        if (_focus.CanSend(ticket))
                             SwitchProfile(message.Index, ticket);
                     });
                     break;
@@ -245,114 +214,41 @@ namespace XSOverlayKeyboardIme.Ime
                     _window?.Post(() => PressSwitch(ticket));
                     break;
                 case "submit":
-                    _window?.Post(() => Submit(ticket));
+                    _focus.Submit(ticket);
                     break;
                 case "cancel-composition":
                     QueueCancel(ticket);
                     break;
             }
-        }
-
-        private void AcquireFocus(FocusTicket ticket)
-        {
-            if (!_focus.IsAcquiring(ticket))
-                return;
-            if (_acquiringFocus)
-            {
-                _deferredAcquire = ticket;
-                return;
-            }
-            _acquiringFocus = true;
-            try
-            {
-                if (_lease.Acquire(() => _focus.IsAcquiring(ticket), ticket) && _focus.Complete(ticket))
-                {
-                    _composerActive = true;
-                    FocusLog.Debug("focus-held", ticket);
-                    FocusChanged?.Invoke("held", ticket, false);
-                    RefreshComposer();
-                }
-                else if (_focus.IsAcquiring(ticket))
-                    RevokeFocus("focus-acquisition-rejected");
-            }
-            catch (Exception exception)
-            {
-                HostLog.Warn("focus acquisition failed: " + exception.Message);
-                if (_focus.IsAcquiring(ticket))
-                    RevokeFocus("focus-acquisition-exception");
-            }
-            finally
-            {
-                _acquiringFocus = false;
-                if (_endAfterAcquire)
-                {
-                    _endAfterAcquire = false;
-                    _lease.Restore();
-                }
-                FocusTicket? pending = _deferredAcquire;
-                _deferredAcquire = null;
-                if (pending.HasValue)
-                    _window.Post(() => AcquireFocus(pending.Value));
-            }
-        }
-
-        private bool CanSend(FocusTicket ticket)
-        {
-            if (!_focus.Allows(ticket))
-                return false;
-            if (_lease.Ensure())
-                return _focus.Allows(ticket);
-            RevokeFocus("send-guard-host-unfocused");
             return false;
         }
 
-        private void RevokeFocus(string cause)
-        {
-            if (_focus.Revoke(out FocusTicket retired, out FocusTicket clear))
-            {
-                FocusLog.Debug("focus-revoked", retired, $" cause={cause} clearRev={clear.Revision}");
-                // Admission is already closed. Native loss calls this on the original STA.
-                _window?.Post(() => ClearFocus(clear));
-            }
-        }
+        void IForegroundLeaseHost.Post(Action action) => _window?.Post(action);
 
-        private void Submit(FocusTicket ticket)
-        {
-            if (_focus.Revoke(ticket, out FocusTicket clear))
-            {
-                FocusLog.Debug("focus-revoked", ticket, $" cause=composer-submit clearRev={clear.Revision}");
-                ClearFocus(clear);
-            }
-        }
+        bool IForegroundLeaseHost.Acquire(Func<bool> current, FocusTicket ticket) =>
+            _foreground.Acquire(current, ticket);
 
-        private void ClearFocus(FocusTicket clear)
-        {
-            if (!_focus.IsClearing(clear))
-                return;
-            bool restored = EndFocus();
-            if (_focus.IsClearing(clear))
-            {
-                FocusLog.Debug("focus-clear", clear, $" restored={restored}");
-                FocusChanged?.Invoke("clear", clear, restored);
-            }
-        }
+        bool IForegroundLeaseHost.HasFocus() => _foreground.Ensure();
 
-        private bool EndFocus()
+        bool IForegroundLeaseHost.Restore() => _foreground == null || _foreground.Restore();
+
+        void IForegroundLeaseHost.RetirePageWork() => _pageOperations.RetirePending();
+
+        void IForegroundLeaseHost.EndPageWork()
         {
-            _pageOperations.Cancel();
+            _pageOperations.CleanUpRetired();
             _browserKeys.Clear();
-            _composerActive = false;
-            if (_acquiringFocus)
-                _endAfterAcquire = true;
-            else
-            {
-                bool restored = _lease == null || _lease.Restore();
-                RefreshComposer();
-                return restored;
-            }
-            RefreshComposer();
-            return false;
         }
+
+        void IForegroundLeaseHost.RefreshComposer() => RefreshComposer();
+
+        void IForegroundLeaseHost.Publish(string kind, FocusTicket ticket, bool restored) =>
+            FocusChanged?.Invoke(kind, ticket, restored);
+
+        void IForegroundLeaseHost.Trace(string stage, FocusTicket? ticket, string detail) =>
+            FocusLog.Debug(stage, ticket, detail);
+
+        void IForegroundLeaseHost.Warn(string message) => HostLog.Warn(message);
 
         /// <summary>Cancels the composition the current host holds, if there is one. See ADR 0027.</summary>
         internal static void CancelCurrent()
@@ -387,7 +283,7 @@ namespace XSOverlayKeyboardIme.Ime
             if (owner.HasValue)
                 window.Post(() =>
                 {
-                    if (CanSend(owner.Value))
+                    if (_focus.CanSend(owner.Value))
                         SwitchProfile(index, owner.Value);
                 });
         }
@@ -436,7 +332,7 @@ namespace XSOverlayKeyboardIme.Ime
                 FocusLog.Debug("host-starting");
 
                 _window = HostWindow.Create(OnHostMessage, OnNativeFocusLost);
-                _lease = new ForegroundLease(_window.Handle);
+                _foreground = new Win32Foreground(_window.Handle);
 
                 try
                 {
@@ -455,7 +351,7 @@ namespace XSOverlayKeyboardIme.Ime
                 _window.ProcessKeyboard = ProcessKeyboard;
                 _window.KeyboardPaused = () => _pageOperations.Pending;
                 _window.Typed = CommitText;
-                var session = new CompositionSession(_ime, _window, _lease, feeder, CommitText, _onView);
+                var session = new CompositionSession(_ime, _window, feeder, CommitText, _onView);
                 session.Start();
                 _session = session;
                 _modeButton = new InputModeSwitch(
@@ -466,14 +362,7 @@ namespace XSOverlayKeyboardIme.Ime
                     ),
                     _onLanguageBarIcon
                 );
-                FocusTicket? initialClear = _focus.PendingClear;
-                if (initialClear.HasValue)
-                    ClearFocus(initialClear.Value);
-
-                if (_composerActive)
-                {
-                    RefreshComposer();
-                }
+                _focus.RunPendingCleanupOnHost();
 
                 HostLog.Info("take-over ready; keys are taken from the keyboard composer");
                 _window.PumpMessages();
@@ -511,35 +400,34 @@ namespace XSOverlayKeyboardIme.Ime
 
         private void OnNativeFocusLost(string cause)
         {
-            FocusLog.Debug("native-focus-event", _focus.Current, $" cause={cause}");
+            _focus.NativeFocusLost(cause);
             ClearLanguageBar();
-            RevokeFocus(cause);
         }
 
         /// <summary>Reads the IME name again while the composer holds the focus. See ADR 0035.</summary>
         private void RefreshComposer()
         {
             FocusTicket? owner = _focus.Current;
-            LanguageProfile? profile = _composerActive ? _profiles?.ReadActive() : null;
-            string name = _composerActive ? _profiles?.Describe(profile) ?? string.Empty : string.Empty;
+            LanguageProfile? profile = owner.HasValue ? _profiles?.ReadActive() : null;
+            string name = owner.HasValue ? _profiles?.Describe(profile) ?? string.Empty : string.Empty;
             if (owner.HasValue && !_focus.Allows(owner.Value))
                 return;
             bool nameChanged = name != _imeName;
             if (nameChanged)
             {
                 _imeName = name;
-                if (_composerActive)
+                if (owner.HasValue)
                 {
                     HostLog.Info("the IME is now '" + (name.Length == 0 ? "unreadable" : name) + "'");
                 }
             }
 
-            if (_composerActive)
+            if (owner.HasValue)
             {
                 // The reader's list is refilled by its next read, so the page gets a copy.
                 IReadOnlyList<ImeChoice> listed =
                     _profiles == null ? Array.Empty<ImeChoice>() : _profiles.ListChoices();
-                if (!owner.HasValue || !_focus.Allows(owner.Value))
+                if (!_focus.Allows(owner.Value))
                     return;
                 var choices = new ImeChoice[listed.Count];
                 int activeProfile = -1;
@@ -588,11 +476,11 @@ namespace XSOverlayKeyboardIme.Ime
             ImeProfiles profiles = _profiles;
             CompositionSession session = _session;
             if (
-                !_composerActive
+                !_focus.Allows(owner)
                 || profiles == null
                 || session == null
                 || !profiles.TryGetChoice(index, out LanguageProfile profile)
-                || !session.ActivateProfile(profiles, profile, () => CanSend(owner))
+                || !session.ActivateProfile(profiles, profile, () => _focus.CanSend(owner))
             )
             {
                 // Push the state back, so the page does not keep a checkmark that lies.
@@ -609,7 +497,7 @@ namespace XSOverlayKeyboardIme.Ime
         /// <summary>This thread's language changed, so the IME and its bar item are new.</summary>
         private void LanguageChanged()
         {
-            if (!_composerActive)
+            if (!_focus.Current.HasValue)
             {
                 return;
             }
@@ -621,7 +509,7 @@ namespace XSOverlayKeyboardIme.Ime
         /// <summary>A request for another IME. See ADR 0039.</summary>
         private void PressSwitch(FocusTicket owner)
         {
-            if (CanSend(owner))
+            if (_focus.CanSend(owner))
                 _modeButton?.Click();
         }
 
@@ -658,18 +546,13 @@ namespace XSOverlayKeyboardIme.Ime
                     KeyStroke stroke = queued.Stroke;
                     try
                     {
-                        if (stroke.Kind == KeyStrokeKind.ModifierUp || CanSend(queued.Owner))
-                            if (
-                                !session.Send(stroke, queued.Owner, () => CanSend(queued.Owner))
-                                && _focus.Allows(queued.Owner)
-                            )
-                                RevokeFocus("ime-send-rejected");
+                        if (!session.Send(stroke, queued.Owner, () => _focus.CanSend(queued.Owner)))
+                            _focus.RevokeHeld(queued.Owner, "ime-send-rejected");
                     }
                     catch (Exception exception)
                     {
                         HostLog.Warn("queued key failed: " + exception.GetType().Name);
-                        if (_focus.Allows(queued.Owner))
-                            RevokeFocus("ime-send-exception");
+                        _focus.RevokeHeld(queued.Owner, "ime-send-exception");
                     }
                     finally
                     {
@@ -693,32 +576,7 @@ namespace XSOverlayKeyboardIme.Ime
             }
         }
 
-        private void CommitText(string text) => QueuePageOperation("text-writeback", done => _onCommitted(text, done));
-
-        private void QueuePageOperation(string kind, Action<Action<bool>> operation)
-        {
-            _pageOperations.Enqueue(done =>
-            {
-                try
-                {
-                    operation(success =>
-                    {
-                        if (!success)
-                            FocusLog.Debug("page-operation-failed", _focus.Current, $" operation={kind}");
-                        done(success);
-                    });
-                }
-                catch (Exception error)
-                {
-                    FocusLog.Warn(
-                        "page-operation-threw",
-                        _focus.Current,
-                        $" operation={kind} exception={error.GetType().Name}"
-                    );
-                    throw;
-                }
-            });
-        }
+        private void CommitText(string text) => _pageOperations.WriteBack(text);
 
         private bool ProcessKeyboard(Win32Native.Msg message)
         {
@@ -728,7 +586,7 @@ namespace XSOverlayKeyboardIme.Ime
             bool up = kind == 0x101 || kind == 0x105;
             int key = message.WParam.ToInt32();
             FocusTicket? owner = _focus.Current;
-            if (!owner.HasValue || !CanSend(owner.Value))
+            if (!owner.HasValue || !_focus.CanSend(owner.Value))
                 return true;
             bool eaten = _ime.ProcessKey(kind, new UIntPtr(unchecked((uint)key)), message.LParam);
             if (!_focus.Allows(owner.Value))
@@ -748,16 +606,7 @@ namespace XSOverlayKeyboardIme.Ime
             if (browser)
             {
                 if (NativeKeyRoute.CanRelay(key))
-                    QueuePageOperation(
-                        "native-key",
-                        done =>
-                        {
-                            if (NativeKey == null)
-                                done(false);
-                            else
-                                NativeKey(key, up, done);
-                        }
-                    );
+                    _pageOperations.EditKey(key, up, () => _focus.Allows(owner.Value));
                 return true;
             }
             return eaten || up || !_focus.Current.HasValue;
@@ -812,8 +661,18 @@ namespace XSOverlayKeyboardIme.Ime
             {
                 return;
             }
-            _focus.Detach();
+            _focus.ShutdownOnHost(DisposeNativeServices);
 
+            if (_window != null)
+            {
+                _window.Close();
+            }
+
+            Win32Native.PostQuitMessage(0);
+        }
+
+        private void DisposeNativeServices()
+        {
             _modeButton?.Dispose();
             _modeButton = null;
 
@@ -834,18 +693,6 @@ namespace XSOverlayKeyboardIme.Ime
                 _ime.Dispose();
                 _ime = null;
             }
-
-            if (_lease != null)
-            {
-                _lease.Restore();
-            }
-
-            if (_window != null)
-            {
-                _window.Close();
-            }
-
-            Win32Native.PostQuitMessage(0);
         }
     }
 }

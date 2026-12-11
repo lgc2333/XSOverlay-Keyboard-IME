@@ -7,14 +7,14 @@ using XSOverlayKeyboardIme.Takeover;
 
 namespace XSOverlayKeyboardIme.Ime
 {
-    /// <summary>Holds the foreground for one admitted composer request. See ADR 0050 and ADR 0055.</summary>
-    internal sealed class ForegroundLease
+    /// <summary>Applies and traces the native foreground requests. See ADR 0055.</summary>
+    internal sealed class Win32Foreground
     {
         private readonly ForegroundAcquisition _acquisition;
         private readonly Platform _platform = new Platform();
         private readonly IntPtr _host;
 
-        internal ForegroundLease(IntPtr hostWindow)
+        internal Win32Foreground(IntPtr hostWindow)
         {
             _host = hostWindow;
             _acquisition = new ForegroundAcquisition(_platform, hostWindow);

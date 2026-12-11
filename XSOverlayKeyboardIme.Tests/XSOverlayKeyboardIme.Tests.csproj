@@ -31,6 +31,7 @@
     <Compile Include="..\XSOverlayKeyboardIme\Input\**\*.cs" LinkBase="Linked\Input" />
     <Compile Include="..\XSOverlayKeyboardIme\Page\ComposerStatePayload.cs" LinkBase="Linked\Page" />
     <Compile Include="..\XSOverlayKeyboardIme\Page\CompositionPayload.cs" LinkBase="Linked\Page" />
+    <Compile Include="..\XSOverlayKeyboardIme\Page\PageOperations.cs" LinkBase="Linked\Page" />
     <Compile Include="..\XSOverlayKeyboardIme\Page\SwitchIconPayload.cs" LinkBase="Linked\Page" />
     <Compile Include="..\XSOverlayKeyboardIme\Interop\Win32Structs.cs" LinkBase="Linked\Interop" />
   </ItemGroup>

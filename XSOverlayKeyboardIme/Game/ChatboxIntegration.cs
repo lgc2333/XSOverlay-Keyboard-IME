@@ -16,19 +16,15 @@ internal static class ChatboxIntegration
     private static readonly object Gate = new();
     private static readonly Stopwatch Clock = Stopwatch.StartNew();
     private static readonly UdpClient Udp = new();
-    private static readonly ChatboxBroadcast Broadcast = new(Send);
+    private static readonly ChatboxBroadcast Broadcast = new(Send, PostRefresh, KeyboardPage.RefreshChatbox);
     private static VRChatOscService _service;
     private static VRChatOscTarget _target;
     private static int _generation;
-    private static int _submissions;
 
-    internal static int Revision
+    internal static void BindPage()
     {
-        get
-        {
-            lock (Gate)
-                return Broadcast.Revision;
-        }
+        lock (Gate)
+            Broadcast.BindPage();
     }
 
     internal static void Attach(VRChatOscService service)
@@ -49,11 +45,17 @@ internal static class ChatboxIntegration
             Broadcast.Update(state.Active, state.Text, state.Submitting, state.Revision);
     }
 
-    internal static void EndEditing()
+    internal static void BeginEditing()
+    {
+        lock (Gate)
+            Broadcast.BeginEditing();
+    }
+
+    internal static void ClosePage()
     {
         lock (Gate)
         {
-            Broadcast.EndEditing();
+            Broadcast.ClosePage();
             Pump();
         }
     }
@@ -83,10 +85,7 @@ internal static class ChatboxIntegration
     internal static void BeginSubmission()
     {
         lock (Gate)
-        {
-            _submissions++;
             Broadcast.BeginSubmission();
-        }
     }
 
     internal static void CompleteSubmission(string result)
@@ -110,16 +109,15 @@ internal static class ChatboxIntegration
             HostLog.Warn("Could not read the native ChatBox result.");
         }
         lock (Gate)
-        {
-            if (_submissions == 0 || --_submissions != 0)
-                return;
-            Broadcast.EndSubmission(Clock.ElapsedMilliseconds, success);
-            var revision = Broadcast.Revision;
-            MainThreadDispatcher.Post(() =>
-                KeyboardPage.RefreshChatbox(revision, success, success ? null : message ?? "")
-            );
-        }
+            Broadcast.CompleteSubmission(Clock.ElapsedMilliseconds, success, message);
     }
+
+    private static void PostRefresh(Action publish) =>
+        MainThreadDispatcher.Post(() =>
+        {
+            lock (Gate)
+                publish();
+        });
 
     private static bool IsCurrentTarget(VRChatOscTarget target, int generation) =>
         target != null

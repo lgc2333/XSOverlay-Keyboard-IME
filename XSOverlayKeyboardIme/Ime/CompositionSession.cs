@@ -13,7 +13,6 @@ namespace XSOverlayKeyboardIme.Ime
     {
         private readonly ImeContext _ime;
         private readonly HostWindow _window;
-        private readonly ForegroundLease _lease;
         private readonly KeyFeeder _feeder;
         private readonly Action<string> _onCommitted;
         private readonly Action<CompositionView> _onView;
@@ -25,7 +24,6 @@ namespace XSOverlayKeyboardIme.Ime
         internal CompositionSession(
             ImeContext ime,
             HostWindow window,
-            ForegroundLease lease,
             KeyFeeder feeder,
             Action<string> onCommitted,
             Action<CompositionView> onView
@@ -33,7 +31,6 @@ namespace XSOverlayKeyboardIme.Ime
         {
             _ime = ime;
             _window = window;
-            _lease = lease;
             _feeder = feeder;
             _onCommitted = onCommitted;
             _onView = onView;
@@ -63,7 +60,7 @@ namespace XSOverlayKeyboardIme.Ime
             // not take foreground back from the user's next window. See ADR 0040.
             if (stroke.Kind != KeyStrokeKind.ModifierUp)
             {
-                if (!valid() || !_lease.Ensure() || !valid())
+                if (!valid())
                 {
                     return false;
                 }
@@ -105,7 +102,7 @@ namespace XSOverlayKeyboardIme.Ime
         /// <summary>Activates with foreground held, without synthesizing composition input. See ADR 0045.</summary>
         internal bool ActivateProfile(ImeProfiles profiles, LanguageProfile profile, Func<bool> valid)
         {
-            if (!valid() || !_lease.Ensure() || !valid())
+            if (!valid())
                 return false;
             bool activated = profiles.Activate(profile);
             if (!_ime.Composing)

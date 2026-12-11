@@ -33,15 +33,13 @@ public sealed class KeyboardImePlugin : BasePlugin
             PreeditSettings.Initialize(Config);
             _harmony.PatchAll(typeof(KeyboardImePlugin).Assembly);
             ImeHost.Start(
-                (text, done) => MainThreadDispatcher.Post(() => KeyboardPage.WriteBack(text, done)),
+                KeyboardPage.CreateOperations,
                 view => MainThreadDispatcher.Post(() => KeyboardPage.ShowComposition(view)),
                 icon => MainThreadDispatcher.Post(() => KeyboardPage.ShowSwitchIcon(icon)),
                 state => MainThreadDispatcher.Post(() => KeyboardPage.ShowComposerState(state))
             );
             ImeHost.Current.FocusChanged = (kind, ticket, restored) =>
                 MainThreadDispatcher.Post(() => KeyboardPage.ShowFocus(kind, ticket, restored));
-            ImeHost.Current.NativeKey = (key, up, done) =>
-                MainThreadDispatcher.Post(() => KeyboardPage.SendNativeKey(key, up, done));
             HostLog.Info("Exodus keyboard hooks loaded.");
         }
         catch

@@ -74,6 +74,8 @@ export function installComposerAdmission(
         update.request === request
       ) {
         phase = 'held'
+        // A success sent before the host got this request may arrive after the optimistic edit.
+        beginEditing()
       }
     }
   }

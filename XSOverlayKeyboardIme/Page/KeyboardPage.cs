@@ -1,6 +1,7 @@
 using System;
 using System.Text.Json;
 using XSOverlay.API;
+using XSOverlay.Platform;
 using XSOverlayKeyboardIme.Chatbox;
 using XSOverlayKeyboardIme.Diagnostics;
 using XSOverlayKeyboardIme.Game;
@@ -16,18 +17,42 @@ internal static class KeyboardPage
     private const string KeyboardPath = "/apps/UserInterface/Default/Keyboard/Keyboard.html";
     private const string Operation = "XSOverlayKeyboardImeOperation";
     private static readonly JsonSerializerOptions Json = new(JsonSerializerDefaults.Web);
-    private static readonly NativeKeyDelivery NativeKeys = new(Send);
+    private static PageOperations _operations;
     private static ApiServer _server;
     private static string _bridge;
     private static string _document;
     private static bool _bound;
     private static bool _visible;
     private static long _generation;
-    private static long _writeId;
-    private static Action<bool> _completeWrite;
-
     internal static bool Bound => _bound;
     internal static CandidateScrollArea ScrollArea { get; private set; }
+
+    internal static PageOperations CreateOperations(Action<Action> postHost, Action<bool> completed) =>
+        _operations = new PageOperations(
+            postHost,
+            MainThreadDispatcher.Post,
+            completed,
+            () => _bound,
+            () =>
+            {
+                IInputTarget target = KeyboardCapture.FocusedComposer;
+                return target == null
+                    ? null
+                    : new NativeKeyTarget(
+                        target,
+                        (key, up, modifiers) =>
+                            target.Key(up ? KeyAction.Up : KeyAction.RawDown, key, 0, '\0', modifiers)
+                    );
+            },
+            Send,
+            (source, warning, detail) =>
+            {
+                if (warning)
+                    FocusLog.Warn(source, detail: detail);
+                else
+                    FocusLog.Debug(source, detail: detail);
+            }
+        );
 
     internal static void Register(ApiServer server)
     {
@@ -67,25 +92,28 @@ internal static class KeyboardPage
             {
                 _bound = true;
                 ImeHost.Current?.BindComposerDocument(_document);
-                RefreshChatbox(ChatboxIntegration.Revision, false, null);
+                ChatboxIntegration.BindPage();
                 HostLog.Info("Exodus keyboard page connected.");
                 return;
             }
             if (!_bound)
                 return;
-            if (envelope.Kind == "inserted" && envelope.Body.GetProperty("id").GetInt64() == _writeId)
-            {
-                string outcome = TraceValue(envelope.Body, "outcome");
-                string cause = outcome is "empty" or "focus-lost" or "rejected" ? outcome : "page-result-unspecified";
-                CompleteWrite(envelope.Body.GetProperty("ok").GetBoolean(), cause);
-            }
+            if (envelope.Kind == "inserted")
+                _operations?.Inserted(
+                    envelope.Body.GetProperty("id").GetInt64(),
+                    envelope.Body.GetProperty("ok").GetBoolean(),
+                    TraceValue(envelope.Body, "outcome")
+                );
             if (envelope.Kind == "nativeArmed")
-                NativeKeys.Armed(
+                _operations?.NativeArmed(
                     envelope.Body.GetProperty("id").GetString(),
                     envelope.Body.GetProperty("ok").GetBoolean()
                 );
             if (envelope.Kind == "nativeDone")
-                NativeKeys.Complete(envelope.Body.GetProperty("id").GetString(), TraceValue(envelope.Body, "result"));
+                _operations?.NativeDone(
+                    envelope.Body.GetProperty("id").GetString(),
+                    TraceValue(envelope.Body, "result")
+                );
             if (envelope.Kind == "chatbox")
                 ChatboxIntegration.Update(envelope.Body.Deserialize<ChatboxState>(Json));
             if (envelope.Kind == "candidate-area")
@@ -103,7 +131,8 @@ internal static class KeyboardPage
                 Send("return", new { id = focus.Index, taken = KeyboardCapture.TryAcceptReturn(focus.Ticket) });
                 return;
             }
-            ImeHost.Current?.HandleFocusMessage(focus);
+            if (ImeHost.Current?.HandleFocusMessage(focus) == true && focus.Kind == "request")
+                ChatboxIntegration.BeginEditing();
         }
         catch (Exception ex)
             when (ex
@@ -115,19 +144,6 @@ internal static class KeyboardPage
         {
             HostLog.Warn("Discarded an invalid Exodus keyboard page message.");
         }
-    }
-
-    internal static void WriteBack(string text, Action<bool> done)
-    {
-        if (!_bound)
-        {
-            FocusLog.Debug("writeback-failed", detail: " cause=page-unbound");
-            done(false);
-            return;
-        }
-        CompleteWrite(false, "superseded");
-        _completeWrite = done;
-        Send("insert", new { id = ++_writeId, text });
     }
 
     internal static void ShowComposition(CompositionView view) =>
@@ -144,8 +160,6 @@ internal static class KeyboardPage
     {
         if (!_bound || ticket.Document != _document)
             return;
-        if (kind == "clear")
-            NativeKeys.Cancel();
         Send(
             "focus",
             new
@@ -159,29 +173,10 @@ internal static class KeyboardPage
         );
     }
 
-    internal static void SendNativeKey(int key, bool up, Action<bool> completion)
+    internal static void RefreshChatbox(ChatboxRefresh refresh)
     {
         if (_bound)
-            NativeKeys.Begin(key, up, completion);
-        else
-        {
-            FocusLog.Debug("native-key-failed", detail: " cause=page-unbound");
-            completion(false);
-        }
-    }
-
-    internal static void RefreshChatbox(int revision, bool success, string error)
-    {
-        if (_bound)
-            Send(
-                "chatbox",
-                new
-                {
-                    revision,
-                    success,
-                    error,
-                }
-            );
+            Send("chatbox", refresh);
     }
 
     internal static void Detach(string cause)
@@ -210,29 +205,12 @@ internal static class KeyboardPage
         if (_document != null)
             FocusLog.Debug("page-closed", detail: $" cause={cause}");
         ScrollArea = null;
-        ChatboxIntegration.EndEditing();
-        NativeKeys.Cancel();
+        ChatboxIntegration.ClosePage();
+        _bound = false;
+        ImeHost.Current?.CloseComposerDocument(cause);
         if (_document != null)
             Send("unbind", _document);
-        _bound = false;
         _document = null;
-        CompleteWrite(false, cause);
-        ImeHost.Current?.ForgetComposerDocument();
-    }
-
-    private static void CompleteWrite(bool success, string cause)
-    {
-        Action<bool> done = _completeWrite;
-        _completeWrite = null;
-        if (!success && done != null)
-        {
-            string detail = $" cause={cause} id={_writeId}";
-            if (cause == "rejected")
-                FocusLog.Warn("writeback-failed", detail: detail);
-            else
-                FocusLog.Debug("writeback-failed", detail: detail);
-        }
-        done?.Invoke(success);
     }
 
     private static string TraceValue(JsonElement body, string property) =>
