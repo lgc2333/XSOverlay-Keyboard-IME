@@ -10,10 +10,11 @@ export interface FocusUpdate extends FocusIdentity {
 
 /** Admission follows page-event arrival (ADR 0060); native browser input stays untouched. */
 export function installComposerAdmission(
-  clear: (outcome: ComposerFocusClear, recover: (composer: HTMLInputElement) => void) => void,
+  clear: (outcome: ComposerFocusClear, recover: (composer: HTMLInputElement) => boolean) => void,
   beginEditing: () => void,
   cancelNativeKey: (reason: FocusCancellationTrace['cancelReason']) => void,
   focusHeld: () => void,
+  abandonSubmit: (newEdit: boolean) => void,
 ) {
   // Keyboard pages may use a non-secure local origin, where randomUUID is unavailable.
   const focusDocument = Array.from(
@@ -108,10 +109,11 @@ export function installComposerAdmission(
       recovery = null
     }
   }
-  function recoverFocus(composer: HTMLInputElement): void {
-    if (composer !== findComposer() || document.hidden || (phase !== 'cleared' && phase !== 'open')) return
+  function recoverFocus(composer: HTMLInputElement): boolean {
+    if (composer !== findComposer() || document.hidden || (phase !== 'cleared' && phase !== 'open')) return false
     recovery = composer
     requestFocus('recover-submit')
+    return recovery != null
   }
   function cancel(trace: FocusCancellationTrace): void {
     recovery = null
@@ -122,32 +124,31 @@ export function installComposerAdmission(
     reportFocus('cancel-focus', captured, 0, trace)
     cancelNativeKey(trace.cancelReason)
   }
+  function pageAction(newEdit = false): void {
+    abandonSubmit(newEdit)
+    if (recovery != null)
+      cancel({ cancelReason: 'new-page-action', pageEventUnixMs: Date.now() })
+  }
 
   document.addEventListener(
     'pointerdown',
     (event) => {
-      if (event.isTrusted && recovery != null && event.target !== recovery)
-        cancel({ cancelReason: 'new-page-action', pageEventUnixMs: Date.now() })
-      if (
-        event.isTrusted &&
-        event.isPrimary &&
-        event.button === 0 &&
-        event.target === findComposer()
-      ) {
-        requestFocus()
-      }
+      if (!event.isTrusted) return
+      const newEdit = event.isPrimary && event.button === 0 && event.target === findComposer()
+      pageAction(newEdit)
+      if (newEdit) requestFocus()
     },
     true,
   )
   document.addEventListener('focusin', (event) => {
-    if (recovery != null && event.target !== recovery)
-      cancel({ cancelReason: 'new-page-action', pageEventUnixMs: Date.now() })
+    if (event.target !== findComposer()) pageAction()
   }, true)
   document.addEventListener(
     'keydown',
     (event) => {
-      if (event.isTrusted && event.key === 'Tab' && !event.repeat)
-        tab = phase === 'open' ? identity() : null
+      if (!event.isTrusted || event.key !== 'Tab' || event.repeat) return
+      pageAction()
+      tab = phase === 'open' ? identity() : null
     },
     true,
   )
@@ -191,11 +192,14 @@ export function installComposerAdmission(
     },
     true,
   )
-  window.addEventListener('blur', () => cancel({
-    cancelReason: 'window-blur', pageEventUnixMs: Date.now(),
-  }))
+  window.addEventListener('blur', () => {
+    abandonSubmit(false)
+    cancel({ cancelReason: 'window-blur', pageEventUnixMs: Date.now() })
+  })
   document.addEventListener('visibilitychange', () => {
-    if (document.hidden) cancel({ cancelReason: 'document-hidden', pageEventUnixMs: Date.now() })
+    if (!document.hidden) return
+    abandonSubmit(false)
+    cancel({ cancelReason: 'document-hidden', pageEventUnixMs: Date.now() })
   })
 
   function ownsFocus(expected: FocusIdentity): boolean {

@@ -7,7 +7,6 @@ declare global {
       speech: {
         captureVoiceInsertion: () => void
         applyVoiceTranscript: () => void
-        handleVRChatChatboxTextResult: (result: { success: boolean; message?: string }) => void
       }
       state: { VoiceSessionId: string; VoicePartialTranscript: string }
     }
@@ -22,7 +21,7 @@ test.beforeEach(async ({ page, request, keyboard }) => {
 
   await page.evaluate(async () => {
     const apiPath = '/apps/Shared/js/api.js'
-    const { Send } = await import(apiPath)
+    const { Client, Send } = await import(apiPath)
     const prefix = '/apps/UserInterface/Default/Keyboard/js/'
     const { createKeyboardState } = await import(`${prefix}keyboard-state.js`)
     const { createKeyboardSpeechComposer } = await import(
@@ -68,6 +67,11 @@ test.beforeEach(async ({ page, request, keyboard }) => {
     })
     updateToolbar = view.updateToolbar
     view.render(container)
+    Client.Socket!.addEventListener('message', (event: MessageEvent<string>) => {
+      const message = JSON.parse(event.data)
+      if (message.command === 'VRChatChatboxTextResult')
+        speech.handleVRChatChatboxTextResult(JSON.parse(message.jsonData))
+    })
     window.nativeChatbox = { speech, state }
   })
   await page.locator('#keyboard-voice-input').focus()
@@ -86,7 +90,7 @@ test('native provisional speech reaches the broadcast bridge without input event
   await expect.poll(() => keyboard.messages('chatbox').at(-1)?.text).toBe('provisional voice')
 })
 
-test('native Enter clears only after success and keeps overlength text local', async ({ page }) => {
+test('native Enter clears only after success and keeps overlength text local', async ({ page, keyboard }) => {
   const input = page.locator('#keyboard-voice-input')
   const sends = () => page.evaluate(() => window.messages.filter((message) => message.startsWith('SendVRChatChatboxText:')))
   await input.fill('native formal send')
@@ -95,7 +99,7 @@ test('native Enter clears only after success and keeps overlength text local', a
   await expect(input).toHaveAttribute('aria-busy', 'true')
   expect(await sends()).toEqual(['SendVRChatChatboxText:{"text":"native formal send"}'])
 
-  await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }))
+  keyboard.send('VRChatChatboxTextResult', { success: true })
   await expect(input).toHaveValue('')
   await input.fill('a'.repeat(145))
   await expect(page.getByRole('status')).toHaveText('VRChat chatbox text must be 144 characters or fewer.')
@@ -112,7 +116,7 @@ test('an unsuccessful native send preserves the draft and shows the original fai
   await expect(input).toHaveAttribute('aria-busy', 'true')
 
   const reason = 'The VRChat OSC service is unavailable.'
-  await page.evaluate((message) => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: false, message }), reason)
+  keyboard.send('VRChatChatboxTextResult', { success: false, message: reason })
   keyboard.operation('chatbox', { revision: 1, success: false, error: reason })
   await expect(input).toHaveValue('keep this draft')
   await expect(input).toBeFocused()
@@ -121,7 +125,7 @@ test('an unsuccessful native send preserves the draft and shows the original fai
   await expect(input).toHaveAttribute('aria-busy', 'true')
   await expect(input).toBeFocused()
   await expect(page.locator('#keyboard-ime-notice')).toHaveText(reason)
-  await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }))
+  keyboard.send('VRChatChatboxTextResult', { success: true })
   keyboard.operation('chatbox', { revision: 2, success: true, error: null })
   await expect(input).not.toBeFocused()
   await expect(page.locator('#keyboard-ime-notice')).toHaveCount(0)
@@ -152,13 +156,24 @@ test('a deferred ChatBox send blurs and recovers the same draft on failure', asy
   keyboard.send('KeyboardTextSent', null)
   await keyboard.flush()
   expect(keyboard.focusMessages('recover-submit')).toHaveLength(0)
-  await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: false }))
-  keyboard.send('VRChatChatboxTextResult', { success: false })
+  const message = 'The VRChat OSC service is unavailable.'
+  keyboard.send('VRChatChatboxTextResult', { success: false, message })
   await expect.poll(() => keyboard.focusMessages('recover-submit')).toHaveLength(1)
   keyboard.focus('held', 2, { request: 2 })
   await expect(input).toBeFocused()
   await expect(input).toHaveValue('formal send')
-  await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
+  await expect(page.getByRole('status')).toHaveText(message)
+
+  await input.press('Enter')
+  await expect.poll(() => keyboard.focusMessages('return')).toHaveLength(2)
+  keyboard.operation('return', { id: keyboard.focusMessages('return')[1]!.index, taken: false })
+  await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(2)
+  keyboard.focus('submit-cleared', 3, { restored: true })
+  await expect(input).toHaveAttribute('aria-busy', 'true')
+  keyboard.send('VRChatChatboxTextResult', { success: true })
+  await expect(input).toHaveValue('')
+  await expect(input).not.toBeFocused()
+  await expect(page.getByRole('status')).toHaveCount(0)
 })
 
 test('matching focus confirmation reopens a draft after a preceding success refresh', async ({ page, keyboard }) => {
@@ -173,7 +188,8 @@ test('matching focus confirmation reopens a draft after a preceding success refr
   await expect(input).toHaveAttribute('aria-busy', 'true')
   await expect(input).not.toBeFocused()
   keyboard.focus('open', 2)
-  await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }))
+  keyboard.send('VRChatChatboxTextResult', { success: true })
+  await expect(input).toHaveValue('')
 
   await input.click()
   await expect.poll(() => keyboard.focusMessages('request')).toHaveLength(2)
@@ -204,7 +220,8 @@ for (const refreshFirst of [true, false]) {
       refresh()
       await expect.poll(() => keyboard.messages('chatbox').at(-1)?.revision).toBe(1)
     }
-    await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }))
+    keyboard.send('VRChatChatboxTextResult', { success: true })
+    await expect(input).toHaveValue('')
     if (!refreshFirst) refresh()
 
     await expect(input).toBeFocused()

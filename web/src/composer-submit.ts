@@ -14,26 +14,27 @@ export type DeferComposerSubmit = (submission: DeferredComposerSubmit) => boolea
 export type ComposerFocusClear = 'revoked' | 'submit-ready' | 'submit-failed'
 export type SubmitDestination = 'keyboard' | 'chatbox'
 export type ReplayNativeSubmit = (replay: () => void) => SubmitDestination | null
-type RecoverFocus = (composer: HTMLInputElement) => void
+type RecoverFocus = (composer: HTMLInputElement) => boolean
 
 /** Defers the page's own send action until the host has restored its old target. */
 export function installComposerSubmit(
-  showFailure: (active: boolean) => void,
+  showFailure: (active: boolean, reason?: string) => void,
   replayNativeSubmit: ReplayNativeSubmit,
   keyboardSubmitPending: () => boolean,
   endEditing: () => void,
 ) {
-  let pending: (DeferredComposerSubmit & { composer: HTMLInputElement }) | null = null
+  let pending: (DeferredComposerSubmit & { composer: HTMLInputElement; chatbox: boolean }) | null = null
   let awaitingResult: {
     destination: SubmitDestination
     composer: HTMLInputElement
+    text: string
     recover: boolean
   } | null = null
   let requiresFocus = false
   let replaying = false
 
-  function block(event: Event): boolean {
-    if (!pending && !requiresFocus && !keyboardSubmitPending()) return false
+  function block(event: Event, blockPendingReceipt: boolean): boolean {
+    if (!pending && !requiresFocus && !(blockPendingReceipt && keyboardSubmitPending())) return false
     event.preventDefault()
     event.stopImmediatePropagation()
     return true
@@ -43,8 +44,9 @@ export function installComposerSubmit(
     const composer = findComposer()
     if (composer == null || !hasComposerFocus()) return false
     if (pending != null || requiresFocus || keyboardSubmitPending()) return true
-    pending = { ...submission, composer }
-    if (requestSubmit(isChatboxEnabled())) return true
+    const chatbox = isChatboxEnabled()
+    pending = { ...submission, composer, chatbox }
+    if (requestSubmit(chatbox)) return true
     pending = null
     return false
   }
@@ -67,7 +69,7 @@ export function installComposerSubmit(
     ) {
       return
     }
-    if (block(event)) return
+    if (block(event, true)) return
     if (!hasComposerFocus()) return
     const replay =
       event.type === 'pointerdown' && event instanceof PointerEvent
@@ -95,73 +97,80 @@ export function installComposerSubmit(
 
   document.addEventListener('pointerdown', intercept, true)
   document.addEventListener('click', intercept, true)
-  document.addEventListener('pointerdown', (event) => {
-    if (!event.isTrusted || replaying || awaitingResult == null) return
-    if (event.target === awaitingResult.composer) awaitingResult = null
-    else awaitingResult.recover = false
-  }, true)
   document.addEventListener('input', (event) => {
     if (event.target !== findComposer()) return
-    awaitingResult = null
+    abandon(true)
     showFailure(false)
   }, true)
   document.addEventListener('focusout', (event) => {
     if (event.target === pending?.composer) pending = null
   }, true)
-  document.addEventListener('focusin', (event) => {
-    if (!replaying && event.target !== findComposer()) abandon()
-  }, true)
-  function abandon(): void {
+  function abandon(newEdit: boolean): void {
+    if (replaying) return
     pending = null
     // A focus loss cancels recovery. The native receipt still belongs to the sent draft.
-    if (awaitingResult != null) awaitingResult.recover = false
+    if (newEdit) awaitingResult = null
+    else if (awaitingResult != null) awaitingResult.recover = false
     requiresFocus = false
   }
-  window.addEventListener('blur', abandon)
-  document.addEventListener('visibilitychange', () => {
-    if (document.hidden) abandon()
-  })
+
+  function awaits(destination: SubmitDestination): boolean {
+    if (awaitingResult?.destination !== destination) return false
+    // XSOverlay dictation can replace the draft without dispatching an input event.
+    return destination !== 'keyboard' || findComposer()?.value === awaitingResult.text
+  }
 
   return {
     defer,
-    block,
+    abandon,
+    blockReturn: (event: Event) => block(event, hasComposerFocus()),
     focusHeld(): void {
       requiresFocus = false
       awaitingResult = null
     },
-    awaits(destination: SubmitDestination): boolean {
-      return awaitingResult?.destination === destination
-    },
-    complete(destination: SubmitDestination, success: boolean, recoverFocus: RecoverFocus): void {
+    awaits,
+    complete(destination: SubmitDestination, success: boolean, recoverFocus: RecoverFocus, reason?: string): void {
       const sent = awaitingResult
       if (sent?.destination !== destination) return
+      const current = awaits(destination)
       awaitingResult = null
-      showFailure(!success)
-      if (success) requiresFocus = false
-      else if (sent.recover) recoverFocus(sent.composer)
+      if (!current) return
+      showFailure(!success, reason)
+      if (!success && sent.recover) requiresFocus = recoverFocus(sent.composer)
     },
     clear(outcome: ComposerFocusClear, recoverFocus: RecoverFocus): void {
       const queued = pending
       pending = null
-      requiresFocus = queued != null && outcome !== 'revoked'
-      if (queued == null || queued.composer !== findComposer() || !hasComposerFocus()) return
-      if (outcome === 'revoked') return
-      if (outcome === 'submit-failed' || (queued.button != null && !queued.button.isConnected)) {
+      requiresFocus = false
+      if (
+        queued == null
+        || outcome === 'revoked'
+        || queued.composer !== findComposer()
+        || !hasComposerFocus()
+        || queued.chatbox !== isChatboxEnabled()
+        || (queued.button != null && !queued.button.isConnected)
+      ) {
+        return
+      }
+      if (outcome === 'submit-failed') {
         // No native send occurred, so keep the virtual keyboard owner available for recovery.
         releaseComposerFocus()
         showFailure(true)
         queued.onFailure?.()
-        recoverFocus(queued.composer)
+        requiresFocus = recoverFocus(queued.composer)
         return
       }
       replaying = true
       try {
         const destination = replayNativeSubmit(queued.replay)
         if (destination != null) {
-          awaitingResult = { destination, composer: queued.composer, recover: true }
-          endEditing()
-        } else {
-          recoverFocus(queued.composer)
+          awaitingResult = { destination, composer: queued.composer, text: queued.composer.value, recover: true }
+          if (destination === 'keyboard') {
+            endEditing()
+          } else {
+            // The native ChatBox composer releases its virtual keyboard owner on success.
+            releaseComposerFocus()
+          }
         }
       } finally {
         replaying = false

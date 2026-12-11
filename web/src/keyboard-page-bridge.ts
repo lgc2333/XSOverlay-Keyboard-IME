@@ -104,10 +104,15 @@ function receive(message: HostMessage): void {
   }
   if (message.command === 'VRChatChatboxTextResult') {
     try {
-      const result: { success?: boolean } | null =
+      const result: { success?: boolean; message?: string } | null =
         JSON.parse(message.jsonData ?? 'null') ?? JSON.parse(message.rawData ?? 'null')
-      if (typeof result?.success === 'boolean')
-        window.__xsoKeyboardIme?.completeSubmit('chatbox', result.success)
+      if (typeof result?.success === 'boolean') {
+        window.__xsoKeyboardIme?.completeSubmit(
+          'chatbox',
+          result.success,
+          typeof result.message === 'string' ? result.message : undefined,
+        )
+      }
     } catch {
       // A malformed native result does not confirm delivery.
     }

@@ -43,7 +43,7 @@ export function installKeyboardIme(
     endEditing,
   )
   const nativeOperations = nativeKeyOperations()
-  const returnRouting = routeComposerReturn(submit.defer, nativeOperations.isRelayed, submit.block)
+  const returnRouting = routeComposerReturn(submit.defer, nativeOperations.isRelayed, submit.blockReturn)
   const refreshChatbox = chatbox.refresh
   keepComposerFocus((active) => {
     if (!active) {
@@ -67,14 +67,15 @@ export function installKeyboardIme(
     switchKey.setActive(false)
     submit.clear(outcome, recoverFocus)
     if (outcome === 'revoked') endEditing()
-  }, chatbox.beginEditing, nativeOperations.cancelNativeKey, submit.focusHeld)
+  }, chatbox.beginEditing, nativeOperations.cancelNativeKey, submit.focusHeld, submit.abandon)
 
   window.__xsoKeyboardIme = {
     ...admission,
     ...nativeOperations,
     refreshChatbox,
     awaitsSubmit: submit.awaits,
-    completeSubmit: (destination, success) => submit.complete(destination, success, admission.recoverFocus),
+    completeSubmit: (destination, success, reason) =>
+      submit.complete(destination, success, admission.recoverFocus, reason),
     setPreeditPlacement,
     setKeyboardFormat: switchKey.setKeyboardFormat,
     resolveReturn: returnRouting.resolve,
