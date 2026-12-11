@@ -136,6 +136,8 @@ pnpm --dir web test
 
 修改模式项来源前读 [0042](docs/adr/0042-hide-the-switch-without-an-icon.md) 与 [0051](docs/adr/0051-use-taskbar-uia-for-shell-mode-clicks.md)：公开 TSF 优先，缺项时允许 InputSwitch 原图与任务栏 UIA 点击。Shell ABI 的历史适配证据见[归档记录](docs/archived/notes/input-mode-shell.md)。
 
+[Shell 适配表](native/shim/shell-mode-button.cpp)按 `InputSwitch.dll` 的 SHA-256 选择函数地址，同一个文件版本号可以对应不同构建。新增条目前，用匹配的 PDB 核对虚表、结构和缓存归属，并验证模式项通知。
+
 - 先按来源给缺陷分类：插件、XSOverlay、输入法，还是系统。说出来源，以及把它归到那里的证据。
 - 由输入法或系统产生的结果是预期行为：切换时被丢下的组字、组字结束后才到的提交、布局打不出的字符、把编码当原文提交。记为基线，别去动它。
 - 只改插件自己造成的缺陷。先确认来源；没有来源的报告还只是个问题。
