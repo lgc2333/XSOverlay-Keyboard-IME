@@ -143,6 +143,10 @@ pnpm --dir web test
 - 只有在直路被证明走不通之后，才动用等待、重试、定时器或合成按键；要求它的 ADR 记录那份证明。
 - 删掉机制，而不是给它加条件：为了一个情况而添的第二个分支，就是删掉这个机制的信号。
 
+## Matt Pocock Skills
+
+如果某个 Skill 提到了 Issue Tracker (`docs/agents/issue-tracker.md`) 或 `/setup-matt-pocock-skills`，请参考 `docs/agents/matt-pocock-skills.md`。
+
 ## Commit
 
 Use English conventional commit messages:
