@@ -57,7 +57,7 @@ I cannot claim this is the best VR IME solution. With good tools already availab
 
 - Windows 10 or Windows 11, 64-bit. See the [.NET 10 supported versions](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md).
 - The plugin supports the XSOverlay versions below. Other versions may work, but we have not tested them.
-  - The latest v1.x releases support XSOverlay Beta 724.  
+  - The latest v1.x releases support XSOverlay Beta 724 and Beta 726. We expect Beta 725 to work. We have yet to test it.
     They use [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay), the BepInEx 6 fork for XSOverlay Exodus. The quick install archive includes it.
   - For XSOverlay Beta 695 through Beta 702 or **stable** Build 702, use [v0.1.2](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/tag/v0.1.2). We will no longer maintain this release.  
     **This release uses a different installation procedure from v1.x.** Follow the instructions in its release notes.  
@@ -81,12 +81,12 @@ I cannot claim this is the best VR IME solution. With good tools already availab
 4. Double-click `Install-XSOverlayLoader.bat`. If asked, select the XSOverlay installation folder.
 5. Start XSOverlay.
 
-The archive holds the plugin, BepInEx-XSOverlay x64, and the matching .NET runtime components. You can extract it into the XSOverlay installation folder. The installer backs up the files it replaces. It warns if the XSOverlay build is unverified.
+The archive holds the plugin, BepInEx-XSOverlay x64, and the matching .NET runtime components. You can extract it into the XSOverlay installation folder. The installer backs up the files it replaces. The current installer uses Beta 724 as its verification baseline and shows the `unverified` warning on Beta 725 and Beta 726.
 
 ### B. Manual install (for users who already have BepInEx-XSOverlay)
 
 1. Check that you have [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay).
-2. Download `XSOverlayKeyboardIme-<version>.zip` for Beta 724 from the [latest release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest).
+2. Download `XSOverlayKeyboardIme-<version>.zip` from the [latest release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest).
 3. Quit XSOverlay.
 4. Extract the archive into `Modules\ApplicationCore\`, or copy the extracted plugin folder into `Modules\ApplicationCore\BepInEx\plugins\`.
 5. Start XSOverlay.

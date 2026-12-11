@@ -54,7 +54,7 @@ VRChat 里的中文输入，立项时探索过的两个方案都不够用。
 
 - Windows 10 或 Windows 11，64 位。具体版本见 [.NET 10 支持列表](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)。
 - 适用于下列版本的 XSOverlay，其他版本可能可以使用但未经验证。
-  - 最新 v1.x 版本适用于测试版 Beta 724。  
+  - 最新 v1.x 版本适用于测试版 Beta 724 和 Beta 726。Beta 725 预计可用，尚未实测。
     其使用适配 XSOverlay Exodus 的 BepInEx 6 分支 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。（快速安装的压缩包已包含它）
   - 测试版 Beta 695 ~ Beta 702 与**正式版** Build 702 请使用 [v0.1.2](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/tag/v0.1.2)。此历史版本将不会被维护。  
     **注意其安装方式与最新版不同！** 请按该版本的发布说明安装。  
@@ -78,12 +78,12 @@ VRChat 里的中文输入，立项时探索过的两个方案都不够用。
 4. 双击 `Install-XSOverlayLoader.bat`。如果弹出目录选择窗口，请选择 XSOverlay 安装目录。
 5. 启动 XSOverlay 即可开始使用。
 
-这个压缩包里是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 运行时组件。可以直接解压到 XSOverlay 安装目录。安装脚本会备份要替换的文件，并提示未经验证的 XSOverlay 构建。
+这个压缩包里是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 运行时组件。可以直接解压到 XSOverlay 安装目录。安装脚本会备份要替换的文件。当前脚本以 Beta 724 为验证基准，在 Beta 725 和 Beta 726 上会显示 `unverified` 提示。
 
 ### B. 手动安装（如果你安装过 BepInEx-XSOverlay）
 
 1. 确认已安装 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。
-2. 从 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下载适用于 Beta 724 的 `XSOverlayKeyboardIme-<版本>.zip`。
+2. 从 [最新 Release](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest) 下载 `XSOverlayKeyboardIme-<版本>.zip`。
 3. 退出 XSOverlay。
 4. 把插件包解压进 `Modules\ApplicationCore\`，或把解压出的插件文件夹复制到 `Modules\ApplicationCore\BepInEx\plugins\`。
 5. 启动 XSOverlay 即可开始使用。

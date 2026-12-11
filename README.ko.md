@@ -57,7 +57,7 @@ AI 에이전트와 마지막 몇 가지 어려운 버그를 고치면서, 시스
 
 - Windows 10 또는 Windows 11, 64비트. 자세한 버전은 [.NET 10 지원 목록](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)을 참고합니다.
 - 아래 XSOverlay 버전을 지원합니다. 다른 버전도 작동할 수 있지만 검증하지 않았습니다.
-  - 최신 v1.x는 테스트 버전인 XSOverlay Beta 724를 지원합니다.  
+  - 최신 v1.x는 테스트 버전인 XSOverlay Beta 724와 Beta 726을 지원합니다. Beta 725도 작동할 것으로 예상되며, 아직 검증하지 않았습니다.
     XSOverlay Exodus를 지원하는 BepInEx 6 포크인 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)를 사용합니다. 빠른 설치 압축 파일에 포함되어 있습니다.
   - 테스트 버전 Beta 695부터 Beta 702까지와 **정식 버전** Build 702에서는 [v0.1.2](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/tag/v0.1.2)를 사용하십시오. 이 이전 버전은 더 이상 유지보수하지 않습니다.  
     **설치 방법이 최신 버전과 다릅니다.** 해당 버전의 릴리스 노트에 따라 설치하십시오.  
@@ -81,12 +81,12 @@ AI 에이전트와 마지막 몇 가지 어려운 버그를 고치면서, 시스
 4. `Install-XSOverlayLoader.bat`를 더블 클릭합니다. 폴더 선택 창이 나타나면 XSOverlay 설치 폴더를 선택합니다.
 5. XSOverlay를 시작하면 바로 쓸 수 있습니다.
 
-이 압축 파일에는 플러그인, BepInEx-XSOverlay x64 및 대응하는 .NET 런타임 구성 요소가 들어 있습니다. XSOverlay 설치 폴더에 직접 압축을 풀 수 있습니다. 설치 프로그램은 교체할 파일을 백업합니다. 검증되지 않은 XSOverlay 빌드에는 경고를 표시합니다.
+이 압축 파일에는 플러그인, BepInEx-XSOverlay x64 및 대응하는 .NET 런타임 구성 요소가 들어 있습니다. XSOverlay 설치 폴더에 직접 압축을 풀 수 있습니다. 설치 프로그램은 교체할 파일을 백업합니다. 현재 설치 프로그램은 Beta 724를 검증 기준으로 사용하며, Beta 725와 Beta 726에서는 `unverified` 경고를 표시합니다.
 
 ### B. 수동 설치 (BepInEx-XSOverlay를 설치한 경우)
 
 1. [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)가 설치되어 있는지 확인합니다.
-2. [최신 릴리스](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest)에서 Beta 724용 `XSOverlayKeyboardIme-<버전>.zip`을 받습니다.
+2. [최신 릴리스](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/latest)에서 `XSOverlayKeyboardIme-<버전>.zip`을 받습니다.
 3. XSOverlay를 종료합니다.
 4. `Modules\ApplicationCore\`에 풉니다. 또는 푼 플러그인 폴더를 `Modules\ApplicationCore\BepInEx\plugins\`에 복사합니다.
 5. XSOverlay를 시작하면 바로 쓸 수 있습니다.
