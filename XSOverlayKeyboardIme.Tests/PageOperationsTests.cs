@@ -9,6 +9,8 @@ namespace XSOverlayKeyboardIme.Tests;
 
 public class PageOperationsTests
 {
+    private static readonly string[] OldAndCurrentWritebacks = { "old", "current" };
+
     [Fact]
     public void EditSubmissionAndUnrelatedReceiptsCannotAdvanceWriteback()
     {
@@ -99,7 +101,7 @@ public class PageOperationsTests
         bridge.RunHost();
         bridge.RunPage();
         Assert.Equal(
-            new[] { "old", "current" },
+            OldAndCurrentWritebacks,
             bridge
                 .Messages.FindAll(message => message.Kind == "insert")
                 .ConvertAll(message => message.Body.GetProperty("text").GetString())
@@ -127,7 +129,7 @@ public class PageOperationsTests
         bridge.RunHost();
         bridge.RunPage();
         Assert.Equal(
-            new[] { "old", "current" },
+            OldAndCurrentWritebacks,
             bridge
                 .Messages.FindAll(message => message.Kind == "insert")
                 .ConvertAll(message => message.Body.GetProperty("text").GetString())
@@ -250,11 +252,7 @@ public class PageOperationsTests
         var bridge = new OperationBridge();
         bridge.Operations.EditKey(0x08, up: false, () => true);
         bridge.RunPage();
-        bridge.OnSend = kind =>
-        {
-            if (kind == "cancelNativeKey")
-                throw new ObjectDisposedException("test transport");
-        };
+        bridge.OnSend = kind => ObjectDisposedException.ThrowIf(kind == "cancelNativeKey", bridge);
 
         bridge.Operations.RetirePending();
         bridge.Operations.WriteBack("current");

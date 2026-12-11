@@ -8,6 +8,13 @@ namespace XSOverlayKeyboardIme.Tests
 {
     public sealed class ChatboxBroadcastTests
     {
+        private static readonly string[] CoalescedPreviews = { "first", "latest" };
+        private static readonly string[] PreviewsAfterRebinding = { "draft", "new draft" };
+        private static readonly string[] PreviewsFromReplacementPage = { "old draft", "replacement draft" };
+        private static readonly string[] ResumedDraftPreviews = { "draft", "draft" };
+        private static readonly string[] PreviewsAfterRefocus = { "old draft", "new draft" };
+        private static readonly string[] WhitespacePreviews = { " ", " " };
+
         private readonly List<(string Address, object[] Arguments)> _osc = new();
         private readonly List<(string Page, ChatboxRefresh Refresh)> _refreshes = new();
         private readonly Queue<Action> _pendingRefreshes = new();
@@ -35,7 +42,7 @@ namespace XSOverlayKeyboardIme.Tests
             _broadcast.Pump(999);
             Assert.Equal("first", Assert.Single(Texts()));
             _broadcast.Pump(1000);
-            Assert.Equal(new[] { "first", "latest" }, Texts());
+            Assert.Equal(CoalescedPreviews, Texts());
             Assert.All(
                 _osc.Where(message => message.Address == "/chatbox/input"),
                 message =>
@@ -114,7 +121,7 @@ namespace XSOverlayKeyboardIme.Tests
 
             Snapshot("new draft");
             _broadcast.Pump(1200);
-            Assert.Equal(new[] { "draft", "new draft" }, Texts());
+            Assert.Equal(PreviewsAfterRebinding, Texts());
         }
 
         [Theory]
@@ -134,7 +141,7 @@ namespace XSOverlayKeyboardIme.Tests
             var refresh = Assert.Single(_refreshes, publication => publication.Page == "replacement").Refresh;
             Assert.False(refresh.Success);
             Assert.Null(refresh.Error);
-            Assert.Equal(new[] { "old draft", "replacement draft" }, Texts());
+            Assert.Equal(PreviewsFromReplacementPage, Texts());
             Assert.True(LatestTyping());
         }
 
@@ -159,7 +166,7 @@ namespace XSOverlayKeyboardIme.Tests
             _broadcast.Pump(2300);
             Assert.False(LatestRefresh.Success);
             Assert.Equal("Final failure", LatestRefresh.Error);
-            Assert.Equal(new[] { "draft", "draft" }, Texts());
+            Assert.Equal(ResumedDraftPreviews, Texts());
             Assert.True(LatestTyping());
         }
 
@@ -239,7 +246,7 @@ namespace XSOverlayKeyboardIme.Tests
             Assert.Null(LatestRefresh.Error);
             Snapshot("new draft");
             _broadcast.Pump(1100);
-            Assert.Equal(new[] { "old draft", "new draft" }, Texts());
+            Assert.Equal(PreviewsAfterRefocus, Texts());
             Assert.True(LatestTyping());
         }
 
@@ -262,7 +269,7 @@ namespace XSOverlayKeyboardIme.Tests
             Assert.Equal("Native error", LatestRefresh.Error);
             Snapshot("new draft");
             _broadcast.Pump(1200);
-            Assert.Equal(new[] { "old draft", "new draft" }, Texts());
+            Assert.Equal(PreviewsAfterRefocus, Texts());
             Assert.True(LatestTyping());
         }
 
@@ -282,7 +289,7 @@ namespace XSOverlayKeyboardIme.Tests
             Assert.Equal("Native error", LatestRefresh.Error);
             Assert.True(LatestTyping());
             _broadcast.Pump(1200);
-            Assert.Equal(new[] { "draft", "draft" }, Texts());
+            Assert.Equal(ResumedDraftPreviews, Texts());
         }
 
         [Fact]
@@ -313,7 +320,7 @@ namespace XSOverlayKeyboardIme.Tests
             Assert.Equal(" ", Assert.Single(Texts()));
             Snapshot(" ");
             _broadcast.Pump(1000);
-            Assert.Equal(new[] { " ", " " }, Texts());
+            Assert.Equal(WhitespacePreviews, Texts());
             Snapshot("never sent");
             Snapshot("never sent", active: false);
             _broadcast.Pump(2000);
