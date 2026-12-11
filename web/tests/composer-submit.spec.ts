@@ -1,219 +1,62 @@
-import { expect, installTestKeyboardIme, test } from './browser-test'
+import { expect, test } from './browser-test'
+import { nativeSubmits, observeReturnSound, pressReturn, returnSounds } from './return-key'
 
-test.beforeEach(async ({ page }) => {
-  await page.setContent(
-    '<div id="keyboard-composer-wrap"><input id="keyboard-voice-input"><button id="keyboard-voice-send">Send</button></div><button id="key-RETURN">Return</button><div id="keyboard-background"></div>',
-  )
-  await page.evaluate(() => {
-    window.messages = []
-  })
-  await installTestKeyboardIme(page)
-  await page.evaluate(() => {
-    const api = window.__xsoKeyboardIme!
-    api.bindFocus('document-a', 1, api.focusDocument)
-    api.applyFocus({ kind: 'clear', document: 'document-a', revision: 1, request: 0 })
-    api.applyFocus({ kind: 'open', document: 'document-a', revision: 1, request: 0 })
-  })
-  await page.locator('#keyboard-voice-input').click()
-  await page.evaluate(() =>
-    window.__xsoKeyboardIme!.applyFocus({
-      kind: 'held',
-      document: 'document-a',
-      revision: 1,
-      request: 1,
-    }),
-  )
-  await page.addScriptTag({
-    content: `
-      const input = document.getElementById('keyboard-voice-input')
-      const send = document.getElementById('keyboard-voice-send')
-      const submit = () => send.dispatchEvent(new PointerEvent('pointerdown', {
-        bubbles: true, cancelable: true, button: 0, buttons: 1, pointerId: 1, pointerType: 'mouse'
-      }))
-      send.addEventListener('pointerdown', event => {
-        event.preventDefault()
-        input.blur()
-        window.messages.push('native-submit')
-      })
-      input.addEventListener('keydown', event => { if (event.key === 'Enter') submit() })
-      for (const type of ['pointerdown', 'touchstart']) {
-        document.getElementById('key-RETURN').addEventListener(type, () => {
-          submit()
-          window.messages.push('native-return-feedback')
-        })
-      }
-    `,
-  })
+test('replays the native send after the host restores the old focus target', async ({ page, keyboard }) => {
+  await keyboard.holdComposer()
+  await page.locator('#keyboard-voice-send').click()
+  await expect.poll(() => keyboard.focusMessages('submit')).toMatchObject([
+    { document: 'document-a', revision: 1, request: 1 },
+  ])
+  expect(await nativeSubmits(page)).toBe(0)
+
+  keyboard.focus('clear', 2, 0, true)
+  await expect.poll(() => nativeSubmits(page)).toBe(1)
 })
 
-test('replays the native send after the host restores the old focus target', async ({
-  page,
-}) => {
+test('shows an error and preserves the draft when the old focus cannot be restored', async ({ page, keyboard }) => {
+  await keyboard.holdComposer()
+  const composer = page.locator('#keyboard-voice-input')
+  await composer.fill('draft')
   await page.locator('#keyboard-voice-send').click()
-  expect(await page.evaluate(() => window.messages)).not.toContain('native-submit')
-  expect(
-    await page.evaluate(() =>
-      window.messages.some((message) => message.includes('"kind":"submit"')),
-    ),
-  ).toBe(true)
+  await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
 
-  await page.evaluate(() =>
-    window.__xsoKeyboardIme!.applyFocus({
-      kind: 'clear',
-      document: 'document-a',
-      revision: 2,
-      request: 0,
-      restored: true,
-    }),
-  )
-  expect(
-    await page.evaluate(() =>
-      window.messages.filter((message) => message === 'native-submit'),
-    ),
-  ).toHaveLength(1)
-})
-
-test('shows a short error and drops the send when the old focus cannot be restored', async ({
-  page,
-}) => {
-  await page.locator('#keyboard-voice-send').click()
-  await page.evaluate(() =>
-    window.__xsoKeyboardIme!.applyFocus({
-      kind: 'clear',
-      document: 'document-a',
-      revision: 2,
-      request: 0,
-      restored: false,
-    }),
-  )
-  expect(await page.evaluate(() => window.messages)).not.toContain('native-submit')
+  keyboard.focus('clear', 2, 0, false)
   await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
   await expect(page.getByRole('status')).toBeVisible()
+  await expect(composer).toHaveValue('draft')
+  expect(await nativeSubmits(page)).toBe(0)
 })
 
-test('defers the page Enter send through the same handshake', async ({ page }) => {
-  await page.locator('#keyboard-voice-input').fill('draft')
-  await page.keyboard.press('Enter')
-  const returnId = await page.evaluate(() =>
-    Number(
-      JSON.parse(
-        window.messages
-          .find(
-            (message) =>
-              message.startsWith('xso-keyboard-ime focus ') &&
-              JSON.parse(message.slice('xso-keyboard-ime focus '.length)).kind ===
-                'return',
-          )!
-          .slice('xso-keyboard-ime focus '.length),
-      ).index,
-    ),
-  )
-  await page.evaluate(
-    (id) => window.__xsoKeyboardIme!.resolveReturn(id, false),
-    returnId,
-  )
-  expect(await page.evaluate(() => window.messages)).not.toContain('native-submit')
-  expect(
-    await page.evaluate(() =>
-      window.messages.some((message) => message.includes('"kind":"submit"')),
-    ),
-  ).toBe(true)
-
-  await page.evaluate(() =>
-    window.__xsoKeyboardIme!.applyFocus({
-      kind: 'clear',
-      document: 'document-a',
-      revision: 2,
-      request: 0,
-      restored: true,
-    }),
-  )
-  expect(
-    await page.evaluate(() =>
-      window.messages.filter((message) => message === 'native-submit'),
-    ),
-  ).toHaveLength(1)
-})
-
-for (const inputType of ['pointer', 'touch']) {
+for (const input of ['pointer', 'touch'] as const) {
   for (const restored of [true, false]) {
-    test(`${inputType} Return has one feedback request when restore ${restored ? 'succeeds' : 'fails'}`, async ({
-      page,
-    }) => {
+    test(`${input} Return gives one feedback when restore ${restored ? 'succeeds' : 'fails'}`, async ({ page, keyboard }) => {
+      await keyboard.holdComposer()
+      await observeReturnSound(page, keyboard)
       const composer = page.locator('#keyboard-voice-input')
-      const key = page.locator('#key-RETURN')
       await composer.fill('draft')
-      if (inputType === 'pointer') {
-        await key.dispatchEvent('pointerdown', {
-          button: 0,
-          buttons: 1,
-          pointerId: 7,
-          pointerType: 'mouse',
-        })
-      } else {
-        await key.evaluate((target) => {
-          const touch = new Touch({ identifier: 1, target })
-          target.dispatchEvent(
-            new TouchEvent('touchstart', {
-              bubbles: true,
-              cancelable: true,
-              changedTouches: [touch],
-              touches: [touch],
-              targetTouches: [touch],
-            }),
-          )
-        })
-      }
-      const waiting = await page.evaluate(() => {
-        const prefix = 'xso-keyboard-ime focus '
-        const request = window.messages
-          .filter((message) => message.startsWith(prefix))
-          .map((message) => JSON.parse(message.slice(prefix.length)))
-          .find((message) => message.kind === 'return')
-        window.__xsoKeyboardIme!.resolveReturn(request.index, false)
-        return [...window.messages]
-      })
-      expect(waiting).not.toContain('native-submit')
-      expect(waiting).not.toContain('native-return-feedback')
-      expect(waiting.some((message) => message.includes('"kind":"submit"'))).toBe(true)
-      expect(
-        waiting.some((message) =>
-          message.startsWith('xso-keyboard-ime return-feedback '),
-        ),
-      ).toBe(false)
+      expect(await pressReturn(page, input)).toBe(true)
+      await expect.poll(() => keyboard.focusMessages('return')).toHaveLength(1)
+      keyboard.operation('return', { id: keyboard.focusMessages('return')[0]!.index, taken: false })
+      await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
+      const nativeFeedback = () => page.evaluate(() => window.messages.filter((message) => message === 'native-return-feedback').length)
+      expect(await nativeSubmits(page)).toBe(0)
+      expect(await nativeFeedback()).toBe(0)
+      expect(await returnSounds(page)).toBe(0)
 
-      await page.evaluate((restored) => {
-        const clear = {
-          kind: 'clear',
-          document: 'document-a',
-          revision: 2,
-          request: 0,
-          restored,
-        }
-        window.__xsoKeyboardIme!.applyFocus(clear)
-        window.__xsoKeyboardIme!.applyFocus(clear)
-      }, restored)
-      const messages = await page.evaluate(() => window.messages)
-      expect(messages.filter((message) => message === 'native-submit')).toHaveLength(
-        restored ? 1 : 0,
-      )
-      expect(
-        messages.filter((message) => message === 'native-return-feedback'),
-      ).toHaveLength(restored ? 1 : 0)
-      const pluginFeedback = messages.filter((message) =>
-        message.startsWith('xso-keyboard-ime return-feedback '),
-      )
-      expect(pluginFeedback).toEqual(
-        restored
-          ? []
-          : [
-              `xso-keyboard-ime return-feedback ${JSON.stringify({ numpad: false, x: 0, y: 0 })}`,
-            ],
-      )
+      keyboard.focus('clear', 2, 0, restored)
+      keyboard.focus('clear', 2, 0, restored)
+      await expect.poll(() => keyboard.focusMessages('cleared').filter((entry) => entry.revision === 2)).toHaveLength(2)
       await expect(composer).not.toBeFocused()
-      if (!restored) {
-        await expect(composer).toHaveValue('draft')
+      if (restored) {
+        expect(await nativeSubmits(page)).toBe(1)
+        expect(await nativeFeedback()).toBe(1)
+        expect(await returnSounds(page)).toBe(0)
+      } else {
         await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
+        await expect(composer).toHaveValue('draft')
+        await expect.poll(() => returnSounds(page)).toBe(1)
+        expect(await nativeSubmits(page)).toBe(0)
+        expect(await nativeFeedback()).toBe(0)
       }
     })
   }

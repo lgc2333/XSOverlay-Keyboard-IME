@@ -1,21 +1,17 @@
 import { expect, test } from './browser-test'
 
-test('physical JIS hides the switch and restores space through layout rebuilds', async ({ page }) => {
-  await page.goto('/')
+test('physical JIS hides the switch and restores space through layout rebuilds', async ({ page, keyboard }) => {
   const original = await page.locator('#bottom').evaluate(row => row.outerHTML)
   await page.locator('#keyboard-voice-input').focus()
-  await page.evaluate(() => {
-    window.__xsoKeyboardIme!.setKeyboardFormat(null)
-    window.__xsoKeyboardIme!.showComposerState({ active: true, ime: '中文输入法', profiles: [], activeProfile: -1 })
-    window.__xsoKeyboardIme!.showSwitchIcon({ kind: 'glyph', enabled: true, tooltip: '', glyph: '中', font: 'sans-serif' })
-  })
+  keyboard.send('UpdateKeyboardLayout', {})
+  keyboard.operation('composerState', { active: true, ime: '中文输入法', profiles: [], activeProfile: -1 })
+  keyboard.operation('switchIcon', { kind: 'glyph', enabled: true, tooltip: '', glyph: '中', font: 'sans-serif' })
+  await expect(page.getByText('中文输入法')).toBeVisible()
   await expect(page.locator('.ime-switch-key')).toHaveCount(0)
   await expect(page.locator('#key-SPACE')).toHaveCSS('width', '320px')
   for (const format of ['JIS', 'ANSI', 'ISO', 'JIS', 'ISO', 'ANSI', 'JIS']) {
-    await page.evaluate(format => {
-      window.__xsoKeyboardIme!.showComposerState({ active: true, ime: format === 'JIS' ? '中文输入法' : '日本語 IME', profiles: [], activeProfile: -1 })
-      window.__xsoKeyboardIme!.setKeyboardFormat(format)
-    }, format)
+    keyboard.operation('composerState', { active: true, ime: format === 'JIS' ? '中文输入法' : '日本語 IME', profiles: [], activeProfile: -1 })
+    keyboard.send('UpdateKeyboardLayout', { keyboardFormat: format })
     await expect(page.locator('.ime-switch-key')).toHaveCount(format === 'JIS' ? 0 : 1)
     await expect(page.locator('#key-SPACE')).toHaveCSS('width', format === 'JIS' ? '320px' : '252px')
     await page.evaluate(original => {
@@ -29,20 +25,17 @@ test('physical JIS hides the switch and restores space through layout rebuilds',
 })
 
 test('the switch shares space without moving either Ctrl, including animation and rebuild', async ({
-  page,
+  page, keyboard,
 }) => {
-  await page.goto('/')
   const original = await page.locator('#bottom').evaluate((row) => row.outerHTML)
-  await page.locator('#keyboard-voice-input').focus()
+  await keyboard.holdComposer()
   const baseline = await page.locator('#bottom').evaluate((row) => ({
     width: row.getBoundingClientRect().width,
     positions: [...row.querySelectorAll('[id$="CONTROL"]')].map(
       (key) => key.getBoundingClientRect().x,
     ),
   }))
-  await page.evaluate(() =>
-    window.__xsoKeyboardIme!.showSwitchIcon({ kind: 'image', enabled: true, tooltip: '', tint: false, width: 1, height: 1, rgba: '/wAA/w==' }),
-  )
+  keyboard.operation('switchIcon', { kind: 'image', enabled: true, tooltip: '', tint: false, width: 1, height: 1, rgba: '/wAA/w==' })
   const key = page.locator('.ime-switch-key')
   await expect(key).toBeVisible()
   const geometry = await page.locator('#bottom').evaluate(async (row) => {
@@ -70,9 +63,7 @@ test('the switch shares space without moving either Ctrl, including animation an
   expect(geometry.gap).toBe(4)
   for (const sample of geometry.samples) expect(sample).toEqual(baseline)
   await key.click()
-  expect(await page.evaluate(() => window.messages)).toContain(
-    'switch',
-  )
+  await expect.poll(() => keyboard.focusMessages('switch')).toHaveLength(1)
   await page.evaluate((original) => {
     const template = document.createElement('template')
     template.innerHTML = original
@@ -89,17 +80,16 @@ test('the switch shares space without moving either Ctrl, including animation an
         ),
       })),
   ).toEqual(baseline)
-  await page.evaluate(() => window.__xsoKeyboardIme!.showSwitchIcon(null))
+  keyboard.operation('switchIcon', null)
   await expect(page.locator('#key-SPACE')).toHaveCSS('width', '320px')
   await expect(key).toHaveCount(0)
 })
 
-test('a mode glyph uses its system font and keeps the same key geometry', async ({ page }) => {
-  await page.goto('/')
+test('a mode glyph uses its system font and keeps the same key geometry', async ({ page, keyboard }) => {
   await page.locator('#keyboard-voice-input').focus()
-  await page.evaluate(() => window.__xsoKeyboardIme!.showSwitchIcon({
+  keyboard.operation('switchIcon', {
     kind: 'glyph', enabled: true, tooltip: '中文模式', glyph: '\uE982', font: 'Segoe Fluent Icons',
-  }))
+  })
   const key = page.locator('.ime-switch-key')
   await expect(key).toBeVisible()
   await expect(key.locator('.ime-mode-glyph')).toHaveText('\uE982')
@@ -108,16 +98,14 @@ test('a mode glyph uses its system font and keeps the same key geometry', async 
   await expect(page.locator('#key-SPACE')).toHaveCSS('width', '252px')
 })
 
-test('a disabled placeholder stays visible and every press is inert', async ({ page }) => {
+test('a disabled placeholder stays visible and every press is inert', async ({ page, keyboard }) => {
   const sounds: string[] = []
   page.on('request', request => { if (request.url().includes('/keyboard-sounds/')) sounds.push(request.url()) })
-  await page.goto('/')
-  await page.locator('#keyboard-voice-input').focus()
+  await keyboard.holdComposer()
   await page.evaluate(() => {
     Object.defineProperty(performance, 'getEntriesByType', { value: () => [{ name: `${location.origin}/keyboard-sounds/test/tap.ogg` }] })
-    window.__xsoKeyboardIme!.showSwitchIcon({ kind: 'placeholder', enabled: false, tooltip: '' })
-    window.messages.length = 0
   })
+  keyboard.operation('switchIcon', { kind: 'placeholder', enabled: false, tooltip: '' })
   const key = page.locator('.ime-switch-key')
   await expect(key).toBeVisible()
   await expect(key).toHaveAttribute('aria-disabled', 'true')
@@ -130,17 +118,16 @@ test('a disabled placeholder stays visible and every press is inert', async ({ p
   await key.click()
   expect(await key.evaluate(key => key.getAnimations().length)).toBe(0)
   await expect(key).toHaveCSS('background-color', staticColor)
-  expect(await page.evaluate(() => window.messages)).toEqual([])
+  expect(keyboard.focusMessages('switch')).toEqual([])
   expect(sounds).toEqual([])
   await expect(page.locator('#keyboard-voice-input')).toBeFocused()
 })
 
-test('a monochrome mode image follows theme color without changing its mask', async ({ page }) => {
-  await page.goto('/')
+test('a monochrome mode image follows theme color without changing its mask', async ({ page, keyboard }) => {
   await page.locator('#keyboard-voice-input').focus()
-  await page.evaluate(() => window.__xsoKeyboardIme!.showSwitchIcon({
+  keyboard.operation('switchIcon', {
     kind: 'image', enabled: true, tooltip: '', tint: true, width: 1, height: 1, rgba: '/////w==',
-  }))
+  })
   const image = page.locator('.ime-mode-mask')
   await expect(image).toBeVisible()
   const mask = await image.evaluate(image => getComputedStyle(image).maskImage)

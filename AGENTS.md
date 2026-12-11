@@ -81,8 +81,8 @@ pnpm --dir web test
 - 不要递归子模块：`IngameIME_Win32` 经 SSH 地址取它自己那份 `IngameIME-Common`，而 `native/CMakeLists.txt` 用的是同级子模块。
 - CSharpier 是锁版本的本地工具。克隆后跑一次 `dotnet tool restore`，改动 `.config/dotnet-tools.json` 之后也要再跑一次。
 - `GameDir` 指向 Exodus 的 Steam 安装目录。需要向另一个已安装加载器的目录部署时用 `DeployDir` 覆盖。正式打包以 `-LoaderArchive` 和 `-LoaderSha256` 锁定独立加载器 ZIP，编译和合包共用该 ZIP。
-- 回车与 ChatBox 浏览器回归复用 Exodus 的键盘模块，宿主答复由测试模拟。用 `XSOVERLAY_GAME_DIR` 指定安装路径。缺少页面模块时跳过相关用例。
-- 页面模块的真实 HTTP 路径以 `/apps/UserInterface/` 开头，回车测试服务器对旧路径与未知模块返回 404。
+- 浏览器回归加载生产页面包，在 WebSocket 边界提供宿主答复。按键归属与前台恢复由 C# 测试验证。
+- 页面模块的 HTTP 路径以 `/apps/UserInterface/` 开头。用 `XSOVERLAY_GAME_DIR` 指定 Exodus 安装路径。缺少原生模块时跳过依赖其实际行为的用例。
 - 日志落到安装目录的 `Modules/ApplicationCore/BepInEx/LogOutput.log`。插件单包解压到 `Modules/ApplicationCore`。加载器包和合包共用安装脚本，从解压目录执行并合并当前安装的启动配置。
 - CI 只编译无游戏依赖的测试与原生库。插件构建需要本地 Exodus 程序集。
 

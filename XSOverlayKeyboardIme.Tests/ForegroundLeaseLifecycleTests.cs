@@ -109,6 +109,31 @@ public sealed class ForegroundLeaseLifecycleTests
         Assert.True(lease.CanSend(fresh));
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Submit_reports_whether_the_previous_foreground_was_restored(bool hostStillFocused)
+    {
+        var host = new Host();
+        var lease = host.Lease;
+        var current = host.Open("page-a");
+        Assert.True(lease.Request(current));
+        host.Drain();
+        host.Updates.Clear();
+        if (!hostStillFocused)
+            host.MoveToDesktop();
+
+        lease.Submit(current);
+        host.Drain();
+
+        var clear = Assert.Single(host.Updates);
+        Assert.Equal("clear", clear.Kind);
+        Assert.Equal(current.Revision + 1, clear.Ticket.Revision);
+        Assert.Equal(hostStillFocused, clear.Restored);
+        Assert.False(lease.CanSend(current));
+        Assert.Equal(Host.Desktop, host.Foreground);
+    }
+
     private sealed class Host : IForegroundLeaseHost, IForegroundPlatform
     {
         internal static readonly IntPtr Desktop = (IntPtr)1;

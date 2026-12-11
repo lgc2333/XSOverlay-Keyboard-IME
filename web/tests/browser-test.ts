@@ -1,5 +1,6 @@
 import { expect, test as base } from '@playwright/test'
-import type { Page } from '@playwright/test'
+import { openKeyboardPage } from './overlay-page'
+import type { KeyboardPage } from './overlay-page'
 
 declare global {
   interface Window {
@@ -7,7 +8,10 @@ declare global {
   }
 }
 
-export const test = base.extend({
+export const test = base.extend<{ keyboard: KeyboardPage }>({
+  keyboard: async ({ page }, use) => {
+    await use(await openKeyboardPage(page))
+  },
   page: async ({ page }, use) => {
     const errors: string[] = []
     page.on('pageerror', (error) => errors.push(error.message))
@@ -20,9 +24,3 @@ export const test = base.extend({
 })
 
 export { expect }
-
-export async function installTestKeyboardIme(page: Page): Promise<void> {
-  const bundle = await page.request.get('/plugin.js')
-  await expect(bundle).toBeOK()
-  await page.addScriptTag({ content: await bundle.text() })
-}

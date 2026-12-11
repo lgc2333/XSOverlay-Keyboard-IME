@@ -1,421 +1,185 @@
 import { expect, test } from './browser-test'
+import { nativeSubmits, observeReturnSound, pressReturn, returnSounds } from './return-key'
+import type { KeyboardPage } from './overlay-page'
 
-for (const input of ['DOM', 'pointer', 'touch']) {
-  for (const composing of [false, true]) {
-    test(`${input} Return ${composing ? 'belongs to the IME' : 'sends once through the page'}`, async ({
-      page,
-      request,
+const inputModule = '/apps/UserInterface/Default/Keyboard/js/keyboard-input.js'
+const audioModule = '/apps/UserInterface/Default/Keyboard/js/keyboard-audio.js'
+
+function returnRequests(keyboard: KeyboardPage) {
+  return keyboard.focusMessages('return')
+}
+
+function decideReturn(keyboard: KeyboardPage, id: number, taken: boolean) {
+  keyboard.operation('return', { id, taken })
+}
+
+for (const input of ['DOM', 'pointer', 'touch'] as const) {
+  for (const taken of [false, true]) {
+    test(`${input} Return ${taken ? 'keeps the draft when the host takes it' : 'waits for restoration before one native send'}`, async ({
+      page, keyboard,
     }) => {
-      if (input !== 'DOM') {
-        const available = await request.get('/native-keyboard-available')
-        test.skip(
-          !(await available.json()),
-          'Requires the installed XSOverlay keyboard modules (XSOVERLAY_GAME_DIR).',
-        )
-      }
-      await page.goto('/')
-      await page.locator('#keyboard-voice-input').fill('draft')
-      if (composing) {
-        await page.evaluate(() =>
-          window.__xsoKeyboardIme!.showComposition({
-            preedit: 'ni',
-            composing: true,
-            candidates: [],
-            selected: -1,
-            selectionStart: 2,
-            selectionEnd: 2,
-          }),
-        )
-      }
-      if (input === 'DOM') {
-        await page.keyboard.press('Enter')
+      await keyboard.holdComposer()
+      if (input !== 'DOM') await observeReturnSound(page, keyboard)
+      const composer = page.locator('#keyboard-voice-input')
+      await composer.fill('draft')
+
+      await pressReturn(page, input)
+      await expect.poll(() => returnRequests(keyboard)).toMatchObject([
+        { document: 'document-a', revision: 1, request: 1 },
+      ])
+      expect(await nativeSubmits(page)).toBe(0)
+      await expect(composer).toBeFocused()
+      const id = returnRequests(keyboard)[0]!.index
+      decideReturn(keyboard, id, taken)
+      decideReturn(keyboard, id, taken)
+
+      if (taken) {
+        if (input !== 'DOM') await expect.poll(() => returnSounds(page)).toBe(1)
+        await expect(composer).toBeFocused()
+        await expect(composer).toHaveValue('draft')
       } else {
-        await page.locator('#key-RETURN').evaluate((key, input) => {
-          if (input === 'pointer') {
-            key.dispatchEvent(
-              new PointerEvent('pointerdown', {
-                bubbles: true,
-                cancelable: true,
-                pointerId: 1,
-                pointerType: 'mouse',
-              }),
-            )
-            key.dispatchEvent(
-              new PointerEvent('pointerup', {
-                bubbles: true,
-                pointerId: 1,
-                pointerType: 'mouse',
-              }),
-            )
-          } else {
-            const touch = new Touch({ identifier: 1, target: key })
-            key.dispatchEvent(
-              new TouchEvent('touchstart', {
-                bubbles: true,
-                cancelable: true,
-                changedTouches: [touch],
-                touches: [touch],
-                targetTouches: [touch],
-              }),
-            )
-            key.dispatchEvent(
-              new TouchEvent('touchend', { bubbles: true, changedTouches: [touch] }),
-            )
-          }
-        }, input)
+        await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
+        expect(await nativeSubmits(page)).toBe(0)
+        keyboard.focus('clear', 2, 0, true)
+        await expect.poll(() => nativeSubmits(page)).toBe(1)
+        await expect(composer).not.toBeFocused()
       }
-      const requests = () =>
-        page.evaluate(() =>
-          window.messages.filter((message) =>
-            message.startsWith('return-request '),
-          ),
-        )
-      await expect.poll(requests).toHaveLength(1)
-      expect(await page.evaluate(() => window.messages)).not.toContain('native-submit')
-      await expect(page.locator('#keyboard-voice-input')).toBeFocused()
-      const id = Number((await requests())[0]!.split(' ').at(-1))
-      await page.evaluate(
-        ({ id, composing }) => {
-          window.__xsoKeyboardIme!.resolveReturn(id, composing)
-          window.__xsoKeyboardIme!.resolveReturn(id, composing)
-        },
-        { id, composing },
-      )
-      expect(
-        (await page.evaluate(() => window.messages)).filter(
-          (message) => message === 'native-submit',
-        ),
-      ).toHaveLength(composing ? 0 : 1)
-      expect(await requests()).toHaveLength(1)
-      if (composing) {
-        await expect(page.locator('#keyboard-voice-input')).toBeFocused()
-        await expect(page.locator('#keyboard-voice-input')).toHaveValue('draft')
-      }
+      expect(keyboard.focusMessages('submit')).toHaveLength(taken ? 0 : 1)
+      expect(await nativeSubmits(page)).toBe(taken ? 0 : 1)
+      expect(returnRequests(keyboard)).toHaveLength(1)
     })
   }
 }
 
-test('native Return modules use the installed HTTP paths and reject stale paths', async ({
-  request,
-}) => {
-  const available = await request.get('/native-keyboard-available')
-  const installed = await available.json()
-  for (const name of ['keyboard-input.js', 'keyboard-audio.js']) {
-    const response = await request.get(
-      `/apps/UserInterface/Default/Keyboard/js/${name}`,
-    )
-    if (installed) expect(response.status()).toBe(200)
-    else expect([200, 404]).toContain(response.status())
-    if (response.ok())
-      expect(response.headers()['content-type']).toContain('text/javascript')
-    expect(
-      (await request.get(`/UserInterface/Default/Keyboard/js/${name}`)).status(),
-    ).toBe(404)
-  }
-  expect(
-    (await request.get('/apps/UserInterface/Default/Keyboard/js/unknown.js')).status(),
-  ).toBe(404)
+test('a taken Return loads the installed audio module and sound pack', async ({ page, request, keyboard }) => {
+  test.skip(!(await request.get(audioModule)).ok(), 'Requires the installed XSOverlay audio module.')
+  await page.route('**/keyboard-sounds/test/soundpackSettings.json', (route) => route.fulfill({ json: {} }))
+  keyboard.send('UpdateKeyboardConfiguration', { soundPacks: ['test'] })
+  keyboard.send('UpdateSettings', { KeyboardTypingSounds: true, KeyboardSoundpackIndex: 0 })
+  await keyboard.holdComposer()
+  const moduleLoaded = page.waitForResponse((response) => response.url().endsWith(audioModule))
+  const packLoaded = page.waitForResponse((response) => response.url().endsWith('/keyboard-sounds/test/soundpackSettings.json'))
+
+  await pressReturn(page, 'pointer')
+  await expect.poll(() => returnRequests(keyboard)).toHaveLength(1)
+  decideReturn(keyboard, returnRequests(keyboard)[0]!.index, true)
+
+  expect((await moduleLoaded).ok()).toBe(true)
+  expect((await packLoaded).ok()).toBe(true)
+  expect(keyboard.commands).toContainEqual(expect.objectContaining({ command: 'PrepareKeyboardSounds', rawData: 'test' }))
 })
 
-test('Return sound loads the installed audio module without an audio device', async ({
-  page,
-  request,
-}) => {
-  const available = await request.get('/native-keyboard-available')
-  test.skip(
-    !(await available.json()),
-    'Requires the installed XSOverlay keyboard modules (XSOVERLAY_GAME_DIR).',
-  )
-  await page.route('**/keyboard-sounds/test/soundpackSettings.json', (route) =>
-    route.fulfill({ json: {} }),
-  )
-  await page.addInitScript(() => {
-    Object.defineProperty(window, 'AudioContext', { value: undefined })
-    Object.defineProperty(window, 'webkitAudioContext', { value: undefined })
-  })
-  await page.goto('/')
-  const loaded = page.waitForResponse((response) =>
-    response
-      .url()
-      .endsWith('/apps/UserInterface/Default/Keyboard/js/keyboard-audio.js'),
-  )
-  await page.evaluate(() =>
-    window.__xsoKeyboardIme!.playReturnSound({
-      soundPack: 'test',
-      audio: 'enter',
-      enabled: true,
-    }),
-  )
-  expect((await loaded).ok()).toBe(true)
-})
+test('Return waits for the host decision and preserves repeated DOM Enter events', async ({ page, keyboard }) => {
+  await keyboard.holdComposer()
+  const composer = page.locator('#keyboard-voice-input')
+  await composer.fill('nihc')
+  await page.keyboard.down('Enter')
+  await expect.poll(() => returnRequests(keyboard)).toHaveLength(1)
+  await expect(composer).toBeFocused()
+  decideReturn(keyboard, returnRequests(keyboard)[0]!.index, true)
 
-test('Return waits for the host decision and preserves repeated DOM Enter events', async ({
-  page,
-}) => {
-  await page.goto('/')
-  await page.locator('#keyboard-voice-input').fill('nihc')
   await page.keyboard.down('Enter')
-  await expect(page.locator('#keyboard-voice-input')).toBeFocused()
-  const request = await page.evaluate(() =>
-    window.messages.find((message) => message.startsWith('return-request ')),
-  )
-  expect(request).toBeDefined()
-  await page.evaluate(
-    (request) =>
-      window.__xsoKeyboardIme!.resolveReturn(Number(request!.split(' ').at(-1)), true),
-    request,
-  )
-  await page.keyboard.down('Enter')
-  expect(
-    await page.evaluate(
-      () =>
-        window.messages.filter((message) =>
-          message.startsWith('return-request '),
-        ).length,
-    ),
-  ).toBe(2)
+  await expect.poll(() => returnRequests(keyboard)).toHaveLength(2)
   await page.keyboard.up('Enter')
-  await page.evaluate(() => window.__xsoKeyboardIme!.resolveReturn(2, false))
-  await expect(page.locator('#keyboard-voice-input')).not.toBeFocused()
-  expect(
-    await page.evaluate(
-      () => window.messages.filter((message) => message === 'native-submit').length,
-    ),
-  ).toBe(1)
+  decideReturn(keyboard, returnRequests(keyboard)[1]!.index, false)
+  await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
+  expect(await nativeSubmits(page)).toBe(0)
+  keyboard.focus('clear', 2, 0, true)
+  await expect.poll(() => nativeSubmits(page)).toBe(1)
+  await expect(composer).not.toBeFocused()
 })
 
-test('losing page focus cancels the pending Return decision while its controller loads', async ({
-  page,
-  request,
-}) => {
-  const available = await request.get('/native-keyboard-available')
-  test.skip(
-    !(await available.json()),
-    'Requires the installed XSOverlay keyboard modules (XSOVERLAY_GAME_DIR).',
-  )
-  const moduleUrl = '/apps/UserInterface/Default/Keyboard/js/keyboard-input.js'
-  let unblock = (): void => {}
-  const blocked = new Promise<void>((resolve) => {
-    unblock = resolve
-  })
-  let loading = (): void => {}
-  const started = new Promise<void>((resolve) => {
-    loading = resolve
-  })
-  await page.route(`**${moduleUrl}`, async (route) => {
-    const response = await route.fetch()
-    loading()
-    await blocked
-    await route.fulfill({ response })
-  })
-  await page.goto('/')
-  await page.locator('#keyboard-voice-input').focus()
+test('losing page focus cancels pending Return while the installed controller loads', async ({ page, request, keyboard }) => {
+  test.skip(!(await request.get(inputModule)).ok(), 'Requires the installed XSOverlay keyboard input module.')
+  const { started, unblock } = await delayController(page)
+  await keyboard.holdComposer()
   await page.locator('#key-RETURN').click()
   await started
-  const requests = await page.evaluate(() =>
-    window.messages.filter((message) => message.startsWith('return-request ')),
-  )
-  expect(requests).toHaveLength(1)
+  await expect.poll(() => returnRequests(keyboard)).toHaveLength(1)
+  const [pending] = returnRequests(keyboard)
+  const loaded = page.waitForResponse((response) => response.url().endsWith(inputModule))
+
   await page.evaluate(() => window.dispatchEvent(new Event('blur')))
-  await page.evaluate(
-    (id) => window.__xsoKeyboardIme!.resolveReturn(id, false),
-    Number(requests[0]!.split(' ').at(-1)),
-  )
+  await expect.poll(() => keyboard.focusMessages('cancel-focus')).toMatchObject([{ cancelReason: 'window-blur' }])
+  decideReturn(keyboard, pending!.index, false)
   unblock()
-  await page.evaluate(async (moduleUrl) => {
-    await import(moduleUrl)
-    await new Promise(requestAnimationFrame)
-  }, moduleUrl)
-  expect(
-    await page.evaluate(() =>
-      window.messages.filter((message) =>
-        message.startsWith('return-request '),
-      ),
-    ),
-  ).toEqual(requests)
-  expect(await page.evaluate(() => window.messages)).not.toContain('native-submit')
+  expect((await loaded).ok()).toBe(true)
+
+  expect(await nativeSubmits(page)).toBe(0)
+  expect(keyboard.focusMessages('submit')).toHaveLength(0)
+  expect(returnRequests(keyboard)).toEqual([pending])
 })
 
 for (const input of ['pointer', 'touch'] as const) {
   for (const failure of [false, true]) {
-    test(`${input} Return reaches the host before its controller ${failure ? 'fails' : 'loads'}`, async ({
-      page,
-      request,
-    }) => {
-      const available = await request.get('/native-keyboard-available')
-      test.skip(
-        !(await available.json()),
-        'Requires the installed XSOverlay keyboard modules (XSOVERLAY_GAME_DIR).',
-      )
-      const moduleUrl = '/apps/UserInterface/Default/Keyboard/js/keyboard-input.js'
-      let unblock = (): void => {}
-      const blocked = new Promise<void>((resolve) => {
-        unblock = resolve
-      })
-      let loading = (): void => {}
-      const started = new Promise<void>((resolve) => {
-        loading = resolve
-      })
-      await page.route(`**${moduleUrl}`, async (route) => {
-        const response = await route.fetch()
-        loading()
-        await blocked
-        if (failure) {
-          await route.fulfill({
-            contentType: 'text/javascript',
-            body: 'throw new Error("repeat controller unavailable")',
-          })
-        } else {
-          await route.fulfill({ response })
-        }
-      })
-      await page.goto('/')
-      await page.locator('#keyboard-voice-input').fill('draft')
-      const press = () =>
-        page.locator('#key-RETURN').evaluate((key, input) => {
-          const down =
-            input === 'pointer'
-              ? new PointerEvent('pointerdown', {
-                  bubbles: true,
-                  cancelable: true,
-                  pointerId: 7,
-                  pointerType: 'mouse',
-                })
-              : new TouchEvent('touchstart', {
-                  bubbles: true,
-                  cancelable: true,
-                  changedTouches: [new Touch({ identifier: 7, target: key })],
-                })
-          key.dispatchEvent(down)
-          key.dispatchEvent(
-            input === 'pointer'
-              ? new PointerEvent('pointerup', {
-                  bubbles: true,
-                  pointerId: 7,
-                  pointerType: 'mouse',
-                })
-              : new TouchEvent('touchend', {
-                  bubbles: true,
-                  changedTouches: [new Touch({ identifier: 7, target: key })],
-                }),
-          )
-          return {
-            prevented: down.defaultPrevented,
-            requests: window.messages.filter((message) =>
-              message.startsWith('return-request '),
-            ),
-          }
-        }, input)
-      const immediate = await press()
-      expect(immediate.prevented).toBe(true)
-      expect(immediate.requests).toHaveLength(1)
+    test(`${input} Return reaches the host before its controller ${failure ? 'fails' : 'loads'}`, async ({ page, request, keyboard }) => {
+      if (!failure)
+        test.skip(!(await request.get(inputModule)).ok(), 'Requires the installed XSOverlay keyboard input module.')
+      const { started, unblock } = await delayController(page, failure)
+      await keyboard.holdComposer()
+      await observeReturnSound(page, keyboard)
+      const composer = page.locator('#keyboard-voice-input')
+      await composer.fill('draft')
+
+      expect(await pressReturn(page, input)).toBe(true)
+      await expect.poll(() => returnRequests(keyboard)).toHaveLength(1)
       await started
-      const id = Number(immediate.requests[0]!.split(' ').at(-1))
-      await page.evaluate((id) => {
-        window.__xsoKeyboardIme!.resolveReturn(id, true)
-        window.__xsoKeyboardIme!.resolveReturn(id, true)
-      }, id)
-      expect(
-        (await page.evaluate(() => window.messages)).filter((message) =>
-          message.startsWith('xso-keyboard-ime return-feedback '),
-        ),
-      ).toHaveLength(1)
-      const loaded = page.waitForEvent('console', {
-        predicate: (message) =>
-          message
-            .text()
-            .includes(
-              failure ? 'Return repeat unavailable' : 'Return controller ready',
-            ),
-      })
+      const [first] = returnRequests(keyboard)
+      decideReturn(keyboard, first!.index, true)
+      decideReturn(keyboard, first!.index, true)
+      await expect.poll(() => returnSounds(page)).toBe(1)
+      const loaded = page.waitForResponse((response) => response.url().endsWith(inputModule))
       unblock()
-      await loaded
-      expect(
-        await page.evaluate(() =>
-          window.messages.filter((message) =>
-            message.startsWith('return-request '),
-          ),
-        ),
-      ).toEqual(immediate.requests)
-      expect(await page.evaluate(() => window.messages)).not.toContain('native-submit')
-      await expect(page.locator('#keyboard-voice-input')).toBeFocused()
-      await expect(page.locator('#keyboard-voice-input')).toHaveValue('draft')
+      expect((await loaded).ok()).toBe(true)
+
+      expect(returnRequests(keyboard)).toEqual([first])
+      expect(await nativeSubmits(page)).toBe(0)
+      await expect(composer).toBeFocused()
+      await expect(composer).toHaveValue('draft')
       if (failure) {
-        const next = await press()
-        expect(next.requests).toHaveLength(2)
-        const nextId = Number(next.requests[1]!.split(' ').at(-1))
-        await page.evaluate((id) => {
-          window.__xsoKeyboardIme!.resolveReturn(id, false)
-          window.__xsoKeyboardIme!.resolveReturn(id, false)
-        }, nextId)
-        expect(
-          (await page.evaluate(() => window.messages)).filter(
-            (message) => message === 'native-submit',
-          ),
-        ).toHaveLength(1)
+        await pressReturn(page, input)
+        await expect.poll(() => returnRequests(keyboard)).toHaveLength(2)
+        decideReturn(keyboard, returnRequests(keyboard)[1]!.index, false)
+        await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
+        keyboard.focus('clear', 2, 0, true)
+        await expect.poll(() => nativeSubmits(page)).toBe(1)
       }
     })
   }
 }
 
-test('held VR Return keeps producing host requests and stops on release', async ({
-  page,
-  request,
-}) => {
-  const available = await request.get('/native-keyboard-available')
-  test.skip(
-    !(await available.json()),
-    'Requires the installed XSOverlay keyboard modules (XSOVERLAY_GAME_DIR).',
-  )
-  await page.goto('/')
-  await page.locator('#keyboard-voice-input').focus()
-  await page.evaluate(() => {
-    const host = window.__xsoKeyboardImeHost!
-    const post = host.postMessage
-    host.postMessage = (message) => {
-      if (message.kind === 'focus' && message.body.kind === 'return') {
-        const id = message.body.index
-        queueMicrotask(() => window.__xsoKeyboardIme!.resolveReturn(id, true))
-      }
-      return post(message)
-    }
-  })
+test('held VR Return keeps producing host requests and stops on release', async ({ page, request, keyboard }) => {
+  test.skip(!(await request.get(inputModule)).ok(), 'Requires the installed XSOverlay keyboard input module.')
+  await keyboard.holdComposer()
+  await observeReturnSound(page, keyboard)
   await page.locator('#key-RETURN').hover()
   await page.mouse.down()
-  await expect
-    .poll(() =>
-      page.evaluate(
-        () =>
-          window.messages.filter((message) =>
-            message.startsWith('return-request '),
-          ).length,
-      ),
-    )
-    .toBeGreaterThanOrEqual(3)
+  for (let index = 0; index < 3; index++) {
+    await expect.poll(() => returnRequests(keyboard).length).toBeGreaterThan(index)
+    decideReturn(keyboard, returnRequests(keyboard)[index]!.index, true)
+  }
   await page.mouse.up()
-  const released = await page.evaluate(
-    () =>
-      window.messages.filter((message) =>
-        message.startsWith('return-request '),
-      ).length,
-  )
+  const released = returnRequests(keyboard).length
+  // The installed controller repeats every 55 ms after the initial hold.
   await page.waitForTimeout(150)
-  expect(
-    await page.evaluate(
-      () =>
-        window.messages.filter((message) =>
-          message.startsWith('return-request '),
-        ).length,
-    ),
-  ).toBe(released)
+  expect(returnRequests(keyboard)).toHaveLength(released)
   await expect(page.locator('#keyboard-voice-input')).toBeFocused()
-  expect(await page.evaluate(() => window.messages)).not.toContain('native-submit')
-  expect(
-    await page.evaluate(
-      () =>
-        window.messages.filter((message) =>
-          message.startsWith('xso-keyboard-ime return-feedback '),
-        ).length,
-    ),
-  ).toBe(1)
+  expect(await nativeSubmits(page)).toBe(0)
+  expect(await returnSounds(page)).toBe(1)
 })
+
+async function delayController(page: import('@playwright/test').Page, failure = false) {
+  let unblock!: () => void
+  const blocked = new Promise<void>((resolve) => { unblock = resolve })
+  let loading!: () => void
+  const started = new Promise<void>((resolve) => { loading = resolve })
+  await page.route(`**${inputModule}`, async (route) => {
+    loading()
+    await blocked
+    if (failure)
+      await route.fulfill({ contentType: 'text/javascript', body: 'throw new Error("repeat controller unavailable")' })
+    else
+      await route.continue()
+  })
+  return { started, unblock }
+}

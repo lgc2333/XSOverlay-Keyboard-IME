@@ -1,9 +1,8 @@
 import { expect, test } from './browser-test'
 
 test('manual browsing survives repeated composition and IME-name refreshes, but selection changes reveal the candidate', async ({
-  page,
+  page, keyboard,
 }) => {
-  await page.goto('/')
   // ADR 0057 drops result UI while no current composer is focused.
   await page.locator('#keyboard-voice-input').focus()
   const view = {
@@ -14,7 +13,7 @@ test('manual browsing survives repeated composition and IME-name refreshes, but 
     selectionStart: 0,
     selectionEnd: 0,
   }
-  await page.evaluate((view) => window.__xsoKeyboardIme!.showComposition(view), view)
+  keyboard.operation('composition', view)
   const viewport = page.locator('.ime-candidates')
   await viewport.hover()
   await page.mouse.wheel(600, 0)
@@ -22,21 +21,11 @@ test('manual browsing survives repeated composition and IME-name refreshes, but 
     .poll(() => viewport.evaluate((element) => element.scrollLeft))
     .toBeGreaterThan(300)
   const browsed = await viewport.evaluate((element) => element.scrollLeft)
-  await page.evaluate((view) => {
-    window.__xsoKeyboardIme!.showComposition({ ...view, preedit: 'preedit'.repeat(40) })
-    window.__xsoKeyboardIme!.showComposerState({
-      active: true,
-      ime: 'Another IME',
-      profiles: [],
-      activeProfile: -1,
-    })
-  }, view)
-  await page.waitForTimeout(50)
+  keyboard.operation('composition', { ...view, preedit: 'preedit'.repeat(40) })
+  keyboard.operation('composerState', { active: true, ime: 'Another IME', profiles: [], activeProfile: -1 })
+  await expect(page.getByText('Another IME')).toBeVisible()
   expect(await viewport.evaluate((element) => element.scrollLeft)).toBe(browsed)
-  await page.evaluate(
-    (view) => window.__xsoKeyboardIme!.showComposition({ ...view, selected: 19 }),
-    view,
-  )
+  keyboard.operation('composition', { ...view, selected: 19 })
   await expect
     .poll(() => viewport.evaluate((element) => element.scrollLeft))
     .toBeGreaterThan(browsed)

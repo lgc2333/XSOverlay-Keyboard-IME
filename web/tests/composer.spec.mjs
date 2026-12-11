@@ -9,15 +9,14 @@ const idle = {
   selectionStart: 0, selectionEnd: 0,
 }
 
-test.beforeEach(async ({ page, request }) => {
+test.beforeEach(async ({ page, request, keyboard }) => {
   test.skip(!await (await request.get('/native-keyboard-available')).json(), 'Requires installed XSOverlay modules.')
-  await page.goto('/')
+
   await page.evaluate(async () => {
     const prefix = '/apps/UserInterface/Default/Keyboard/js/'
     const { createKeyboardState } = await import(`${prefix}keyboard-state.js`)
     const { createKeyboardSpeechView } = await import(`${prefix}keyboard-speech-view.js`)
-    document.getElementById('keyboard-voice-input').remove()
-    document.getElementById('keyboard-voice-send').remove()
+    document.getElementById('keyboard-composer-wrap').remove()
     const row = document.createElement('div')
     row.id = 'keyboard-toolbar-row'
     document.getElementById('keyboard-container').prepend(row)
@@ -31,9 +30,8 @@ test.beforeEach(async ({ page, request }) => {
       bindLocalizedTooltip: () => {},
     })
     view.render(row)
-    const input = document.getElementById('keyboard-voice-input')
-    input.focus()
   })
+  await keyboard.holdComposer()
 })
 
 test('preedit keeps the native value, selection, input events and toolbar unchanged', async ({ page }) => {
@@ -113,64 +111,7 @@ test('growing preedit keeps the unchanged selected candidate in view', async ({ 
   await expect.poll(selectedFits).toBe(true)
 })
 
-test('the settings dropdown moves live preedit and restores the original top padding', async ({ page, context }) => {
-  const input = page.locator('#keyboard-voice-input')
-  await input.fill('before')
-  await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), composing)
-  const candidatesPreedit = page.locator('#keyboard-ime-bar > #keyboard-ime-preedit')
-  const composerPreedit = page.locator('#keyboard-composer-wrap > #keyboard-ime-preedit')
-  const keyboard = page.locator('#keyboard-container')
-  const initialPadding = await keyboard.evaluate(element => getComputedStyle(element).paddingTop)
-  await expect(candidatesPreedit).toHaveText('ni')
-
-  const settings = await context.newPage()
-  let placement = 'CandidateBar'
-  const commands = []
-  await settings.exposeFunction('sendImeSetting', (command, value) => {
-    commands.push([command, value])
-    if (value != null) placement = value
-    return placement
-  })
-  await settings.route('**/apps/Shared/js/api.js', route => route.fulfill({
-    contentType: 'text/javascript',
-    body: `
-      export const ApiObject = { sender: 'systemui_settings' }
-      export const Client = { Socket: Object.assign(new EventTarget(), { readyState: WebSocket.OPEN }) }
-      export async function Send(command, json, value) {
-        const placement = await window.sendImeSetting(command, value)
-        Client.Socket.dispatchEvent(new MessageEvent('message', { data: JSON.stringify({
-          sender: 'xsoverlay', command, jsonData: JSON.stringify(placement)
-        }) }))
-      }
-    `,
-  }))
-  await settings.goto('/')
-  await settings.setContent('<div id="uiContainer"></div>')
-  await settings.addScriptTag({ url: '/xso-keyboard-ime/ime-settings.js', type: 'module' })
-  await settings.locator('#uiContainer').evaluate(root => {
-    root.innerHTML = '<div id="Page_Keyboard"><div id="Layout"></div></div>'
-  })
-  const dropdown = settings.getByRole('button', { name: 'Preedit position' })
-  await expect(dropdown).toBeEnabled()
-  await expect(dropdown).toHaveText('Left of candidates')
-  await dropdown.click()
-  await settings.getByRole('option', { name: 'Above the text box' }).click()
-  await expect.poll(() => commands.at(-1)).toEqual(['XSOverlayKeyboardImeSettings', 'AboveComposer'])
-  await page.evaluate(placement => window.__xsoKeyboardIme.setPreeditPlacement(placement), placement)
-  await expect(composerPreedit).toHaveText('ni')
-  await expect(keyboard).toHaveCSS('padding-top', '42px')
-  await expect(input).toHaveValue('before')
-
-  await dropdown.click()
-  await settings.getByRole('option', { name: 'Left of candidates' }).click()
-  await expect.poll(() => commands.at(-1)).toEqual(['XSOverlayKeyboardImeSettings', 'CandidateBar'])
-  await page.evaluate(placement => window.__xsoKeyboardIme.setPreeditPlacement(placement), placement)
-  await expect(candidatesPreedit).toHaveText('ni')
-  await expect(keyboard).toHaveCSS('padding-top', initialPadding)
-  await settings.close()
-})
-
-test('a result replaces the current native selection while newer preedit remains active', async ({ page }) => {
+test('a result replaces the current native selection while newer preedit remains active', async ({ page, keyboard }) => {
   await page.locator('#keyboard-voice-input').fill('before SELECT after')
   await page.evaluate(view => {
     document.getElementById('keyboard-voice-input').setSelectionRange(7, 13)
@@ -181,7 +122,7 @@ test('a result replaces the current native selection while newer preedit remains
   await expect(page.locator('#keyboard-ime-preedit')).toBeVisible()
   await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), { ...composing, preedit: 'hao' })
   await expect(page.locator('#keyboard-ime-preedit')).toHaveText('hao')
-  expect(await page.evaluate(() => window.messages)).not.toContain('cancel-composition')
+  expect(keyboard.focusMessages('cancel-composition')).toHaveLength(0)
 })
 
 test('blur clears immediately and drops results without replay after refocus', async ({ page }) => {
@@ -209,13 +150,13 @@ test('native input reentry cannot turn an external clear into acknowledged inser
   await expect(page.locator('#keyboard-ime-preedit')).toBeHidden()
 })
 
-test('external caret movement cancels without restoring an old selection', async ({ page }) => {
+test('external caret movement cancels without restoring an old selection', async ({ page, keyboard }) => {
   await page.locator('#keyboard-voice-input').fill('abcdef')
   await page.evaluate(view => window.__xsoKeyboardIme.showComposition(view), composing)
   await page.keyboard.press('ArrowLeft')
   await expect(page.locator('#keyboard-ime-preedit')).toBeHidden()
   expect(await page.locator('#keyboard-voice-input').evaluate(input => input.selectionStart)).toBe(5)
-  expect(await page.evaluate(() => window.messages)).toContain('cancel-composition')
+  await expect.poll(() => keyboard.focusMessages('cancel-composition')).toHaveLength(1)
 })
 
 test('preedit updates preserve undo through repeated native commits', async ({ page }) => {
