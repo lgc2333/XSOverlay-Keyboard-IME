@@ -200,6 +200,8 @@ namespace XSOverlayKeyboardIme.Ime
                     break;
                 case "request":
                     return _focus.Request(ticket);
+                case "recover-submit":
+                    return _focus.Request(ticket, recovery: true);
                 case "cancel-focus":
                     _focus.Cancel(message);
                     break;
@@ -214,7 +216,7 @@ namespace XSOverlayKeyboardIme.Ime
                     _window?.Post(() => PressSwitch(ticket));
                     break;
                 case "submit":
-                    _focus.Submit(ticket);
+                    _focus.Submit(ticket, message.Chatbox);
                     break;
                 case "cancel-composition":
                     QueueCancel(ticket);
@@ -228,9 +230,13 @@ namespace XSOverlayKeyboardIme.Ime
         bool IForegroundLeaseHost.Acquire(Func<bool> current, FocusTicket ticket) =>
             _foreground.Acquire(current, ticket);
 
+        bool IForegroundLeaseHost.RecoverSubmission(Func<bool> current, FocusTicket ticket) =>
+            _foreground.RecoverSubmission(current, ticket);
+
         bool IForegroundLeaseHost.HasFocus() => _foreground.Ensure();
 
-        bool IForegroundLeaseHost.Restore() => _foreground == null || _foreground.Restore();
+        bool IForegroundLeaseHost.Restore(ForegroundRelease release) =>
+            _foreground == null || _foreground.Restore(release);
 
         void IForegroundLeaseHost.RetirePageWork() => _pageOperations.RetirePending();
 

@@ -1,6 +1,7 @@
 ---
 status: accepted
 amends: ['0050', '0062']
+amended_by: ['0068']
 ---
 
 # 原生发送成功回执结束 composer 编辑

@@ -134,9 +134,45 @@ public sealed class ForegroundLeaseLifecycleTests
         Assert.Equal(Host.Desktop, host.Foreground);
     }
 
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public void Submission_recovery_preserves_the_previous_target_and_respects_new_foreground(bool switched)
+    {
+        var host = new Host();
+        var lease = host.Lease;
+        var current = host.Open("page-a");
+        Assert.False(lease.Request(current, recovery: true));
+        Assert.True(lease.Request(current));
+        host.Drain();
+        host.Updates.Clear();
+        lease.Submit(current);
+        host.Drain();
+
+        var clear = Assert.Single(host.Updates).Ticket;
+        lease.PageCleared(clear);
+        if (switched)
+            host.MoveToAnotherWindow();
+        var recovered = new FocusTicket(clear.Document, clear.Revision, 2);
+        Assert.True(lease.Request(recovered, recovery: true));
+        host.Drain();
+
+        Assert.Equal(!switched, lease.CanSend(recovered));
+        Assert.False(lease.CanSend(current));
+        if (switched)
+            Assert.Equal(Host.OtherWindow, host.Foreground);
+        else
+        {
+            lease.Submit(recovered);
+            host.Drain();
+            Assert.Equal(Host.Desktop, host.Foreground);
+        }
+    }
+
     private sealed class Host : IForegroundLeaseHost, IForegroundPlatform
     {
         internal static readonly IntPtr Desktop = (IntPtr)1;
+        internal static readonly IntPtr OtherWindow = (IntPtr)3;
         private static readonly IntPtr Window = (IntPtr)2;
         private readonly Queue<Action> _actions = new();
         private readonly ForegroundAcquisition _acquisition;
@@ -175,6 +211,8 @@ public sealed class ForegroundLeaseLifecycleTests
 
         internal void MoveToDesktop() => Foreground = Desktop;
 
+        internal void MoveToAnotherWindow() => Foreground = OtherWindow;
+
         public void Post(Action action) => _actions.Enqueue(action);
 
         public bool Acquire(Func<bool> current, FocusTicket ticket) => _acquisition.Acquire(current, out _);
@@ -188,7 +226,10 @@ public sealed class ForegroundLeaseLifecycleTests
             return focused;
         }
 
-        public bool Restore() => _acquisition.Restore();
+        public bool RecoverSubmission(Func<bool> current, FocusTicket ticket) =>
+            _acquisition.RecoverSubmission(current);
+
+        public bool Restore(ForegroundRelease release) => _acquisition.Restore(release);
 
         public void RetirePageWork() => PageWorkRetired = true;
 
@@ -213,6 +254,8 @@ public sealed class ForegroundLeaseLifecycleTests
             Foreground = window;
             return true;
         }
+
+        public bool ConfirmForegroundActivation(IntPtr window) => false;
 
         public void FocusWindow(IntPtr window) => Focus = window;
 

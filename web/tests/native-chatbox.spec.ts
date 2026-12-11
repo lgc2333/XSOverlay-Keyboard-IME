@@ -137,7 +137,7 @@ test('a mixed native result ends the edit and still displays the final failure',
   await expect(page.locator('#keyboard-ime-notice')).toHaveText(reason)
 })
 
-test('a deferred ChatBox send ignores a text receipt and ends on its own success', async ({ page, keyboard }) => {
+test('a deferred ChatBox send blurs and recovers the same draft on failure', async ({ page, keyboard }) => {
   await keyboard.holdComposer()
   const input = page.locator('#keyboard-voice-input')
   await input.fill('formal send')
@@ -147,11 +147,18 @@ test('a deferred ChatBox send ignores a text receipt and ends on its own success
   await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
   keyboard.focus('submit-cleared', 2, { restored: true })
   await expect(input).toHaveAttribute('aria-busy', 'true')
+  await expect(input).not.toBeFocused()
+  keyboard.focus('open', 2)
   keyboard.send('KeyboardTextSent', null)
   await keyboard.flush()
+  expect(keyboard.focusMessages('recover-submit')).toHaveLength(0)
+  await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: false }))
+  keyboard.send('VRChatChatboxTextResult', { success: false })
+  await expect.poll(() => keyboard.focusMessages('recover-submit')).toHaveLength(1)
+  keyboard.focus('held', 2, { request: 2 })
   await expect(input).toBeFocused()
-  keyboard.send('VRChatChatboxTextResult', { success: true })
-  await expect(input).not.toBeFocused()
+  await expect(input).toHaveValue('formal send')
+  await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
 })
 
 test('matching focus confirmation reopens a draft after a preceding success refresh', async ({ page, keyboard }) => {
@@ -164,7 +171,7 @@ test('matching focus confirmation reopens a draft after a preceding success refr
   await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
   keyboard.focus('submit-cleared', 2, { restored: true })
   await expect(input).toHaveAttribute('aria-busy', 'true')
-  await expect(input).toBeFocused()
+  await expect(input).not.toBeFocused()
   keyboard.focus('open', 2)
   await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }))
 

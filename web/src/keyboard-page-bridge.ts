@@ -1,6 +1,5 @@
-import { Client, ReleaseKeyboardInputFocus, RequestKeyboardInputFocus, Send } from '/apps/Shared/js/api.js'
+import { Client, ReleaseKeyboardInputFocus, Send } from '/apps/Shared/js/api.js'
 import type { FocusUpdate } from './composer-admission'
-import { findComposer, hasComposerFocus } from './composer-focus'
 import type { ReplayNativeSubmit, SubmitDestination } from './composer-submit'
 import type { ComposerStateView, CompositionView, PreeditPlacement, SwitchIconView } from './ime-view'
 import type { CandidateAreaBounds } from './native-bridge'
@@ -100,14 +99,15 @@ function receive(message: HostMessage): void {
   if (message.command === 'UpdateKeyboardConfiguration')
     configuration = JSON.parse(message.jsonData)
   if (message.command === 'KeyboardTextSent') {
-    window.__xsoKeyboardIme?.completeSubmit('keyboard')
+    window.__xsoKeyboardIme?.completeSubmit('keyboard', true)
     return
   }
   if (message.command === 'VRChatChatboxTextResult') {
     try {
       const result: { success?: boolean } | null =
         JSON.parse(message.jsonData ?? 'null') ?? JSON.parse(message.rawData ?? 'null')
-      if (result?.success === true) window.__xsoKeyboardIme?.completeSubmit('chatbox')
+      if (typeof result?.success === 'boolean')
+        window.__xsoKeyboardIme?.completeSubmit('chatbox', result.success)
     } catch {
       // A malformed native result does not confirm delivery.
     }
@@ -220,37 +220,15 @@ function connected(socket: WebSocket): void {
 }
 
 observeOverlaySocket('systemui_keyboard', (socket) => {
-  let submitRelease: string | null = null
   socket.addEventListener('message', (event: MessageEvent<string>) => {
     if (socket !== Client.Socket) return
     const message: HostMessage = JSON.parse(event.data)
-    // SendText releases the keyboard owner before reporting KeyboardTextSent. See ADR 0067.
-    if (
-      message.sender === 'xsoverlay' &&
-      message.command === 'KeyboardInputFocusReleased' &&
-      pendingKeyboardSubmit === socket &&
-      JSON.parse(message.jsonData ?? 'null')?.reason === 'manual'
-    ) {
-      event.stopImmediatePropagation()
-      submitRelease = event.data
-      return
-    }
     if (message.sender === 'xsoverlay' && message.command === 'KeyboardTextSent' && pendingKeyboardSubmit === socket) {
       pendingKeyboardSubmit = null
-      const release = submitRelease
-      submitRelease = null
       if (!window.__xsoKeyboardIme?.awaitsSubmit('keyboard')) {
-        // Neither native message may end an edit that began after the send.
+        // A receipt from the old edit must not clear a new draft.
         event.stopImmediatePropagation()
-        const composer = findComposer()
-        if (release != null && composer != null && hasComposerFocus()) {
-          ReleaseKeyboardInputFocus()
-          RequestKeyboardInputFocus(composer)
-        }
       }
-      receive(message)
-      if (release != null) socket.dispatchEvent(new MessageEvent('message', { data: release }))
-      return
     }
     receive(message)
   }, true)

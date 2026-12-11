@@ -1,6 +1,11 @@
 import { findComposer, hasComposerFocus } from './composer-focus'
 import { reportChatbox } from './native-bridge'
 
+export function isChatboxEnabled(): boolean {
+  const toggle = document.getElementById('keyboard-toolbar-button-vrc')
+  return toggle?.getAttribute('aria-pressed') === 'true' && !toggle.hidden
+}
+
 /** Observe native toolbar updates too: speech and clear do not emit input events. */
 export function observeChatbox(
   readText: () => string,
@@ -16,8 +21,7 @@ export function observeChatbox(
   function sync(): void {
     scheduled = false
     const composer = findComposer()
-    const toggle = document.getElementById('keyboard-toolbar-button-vrc')
-    const enabled = toggle?.getAttribute('aria-pressed') === 'true' && !toggle.hidden
+    const enabled = isChatboxEnabled()
     const text = readText()
     showOverflow(enabled && text.length > 144)
     const state = {

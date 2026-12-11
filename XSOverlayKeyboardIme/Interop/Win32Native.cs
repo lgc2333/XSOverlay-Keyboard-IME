@@ -95,6 +95,17 @@ namespace XSOverlayKeyboardIme.Interop
         [DllImport("user32.dll", CharSet = CharSet.Unicode)]
         internal static extern bool PostMessageW(IntPtr hwnd, uint message, IntPtr wParam, IntPtr lParam);
 
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        internal static extern IntPtr SendMessageTimeoutW(
+            IntPtr hwnd,
+            uint message,
+            IntPtr wParam,
+            IntPtr lParam,
+            uint flags,
+            uint timeout,
+            out UIntPtr result
+        );
+
         [DllImport("user32.dll")]
         internal static extern void PostQuitMessage(int code);
 

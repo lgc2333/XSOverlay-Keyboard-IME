@@ -42,20 +42,40 @@ namespace XSOverlayKeyboardIme.Ime
         /// <summary>Observes focus only; old work must never reacquire it.</summary>
         internal bool Ensure() => _acquisition.Ensure();
 
-        internal bool Restore()
+        internal bool Restore(ForegroundRelease release)
         {
             IntPtr before = Win32Native.GetForegroundWindow();
-            bool restored = _acquisition.Restore();
-            FocusLog.Debug("foreground-restore", detail: $" before=0x{before.ToInt64():x} restored={restored}");
+            _platform.ResetAcquisitionTrace();
+            bool restored = _acquisition.Restore(release);
+            FocusLog.Debug(
+                "foreground-restore",
+                detail: $" before=0x{before.ToInt64():x} restored={restored} requested={_platform.NormalResult}"
+                    + $" confirmed={_platform.ConfirmationResult}"
+            );
             return restored;
+        }
+
+        internal bool RecoverSubmission(Func<bool> valid, FocusTicket ticket)
+        {
+            bool acquired = _acquisition.RecoverSubmission(valid);
+            if (acquired)
+                FocusLog.Debug("foreground-submit-recovery", ticket, " acquired=True");
+            else
+                FocusLog.Warn("foreground-submit-recovery", ticket, " acquired=False");
+            return acquired;
         }
 
         /// <summary>Tries the normal foreground switch once. See ADR 0041.</summary>
         private sealed class Platform : IForegroundPlatform
         {
+            private const uint WmNull = 0;
+            private const uint SmtoAbortIfHung = 0x0002;
+            private const uint SmtoErrorOnExit = 0x0020;
+            private const uint ForegroundActivationTimeoutMs = 250;
             private long? _altInsertedAt;
             internal bool? NormalResult { get; private set; }
             internal bool? RetryResult { get; private set; }
+            internal bool? ConfirmationResult { get; private set; }
             internal uint? AltInserted { get; private set; }
             internal long? AltToRetryUs { get; private set; }
             internal string IdleBlock { get; private set; }
@@ -67,6 +87,7 @@ namespace XSOverlayKeyboardIme.Ime
                 _altInsertedAt = null;
                 NormalResult = null;
                 RetryResult = null;
+                ConfirmationResult = null;
                 AltInserted = null;
                 AltToRetryUs = null;
                 IdleBlock = null;
@@ -94,6 +115,25 @@ namespace XSOverlayKeyboardIme.Ime
                 else
                     NormalResult = result;
                 return result;
+            }
+
+            public bool ConfirmForegroundActivation(IntPtr window)
+            {
+                Win32Native.GetWindowThreadProcessId(window, out uint process);
+                if (process == 0 || process == Environment.ProcessId)
+                    return false;
+                bool confirmed =
+                    Win32Native.SendMessageTimeoutW(
+                        window,
+                        WmNull,
+                        IntPtr.Zero,
+                        IntPtr.Zero,
+                        SmtoAbortIfHung | SmtoErrorOnExit,
+                        ForegroundActivationTimeoutMs,
+                        out _
+                    ) != IntPtr.Zero;
+                ConfirmationResult = confirmed;
+                return confirmed;
             }
 
             public void FocusWindow(IntPtr window) => Win32Native.SetFocus(window);

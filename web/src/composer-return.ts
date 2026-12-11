@@ -90,7 +90,13 @@ export function routeComposerReturn(
     release: () => Event,
     point: { clientX: number; clientY: number },
   ): void {
-    if (presses.has(id) || window.__xsoKeyboardImeHost == null || blockSubmit(event)) return
+    if (presses.has(id) || window.__xsoKeyboardImeHost == null) return
+    const playFeedback = feedback.forPress(key, point)
+    if (blockSubmit(event)) {
+      playFeedback()
+      return
+    }
+    if (document.activeElement !== findComposer()) return
     event.preventDefault()
     event.stopImmediatePropagation()
     let repeat: NativeRepeatController | undefined
@@ -99,7 +105,6 @@ export function routeComposerReturn(
     let held = true
     const version = cancellationVersion
     const animationKey = key.closest<HTMLElement>('.key-shape-wrapper') ?? key
-    const playFeedback = feedback.forPress(key, point)
     function current(): boolean {
       return (
         version === cancellationVersion &&
@@ -170,11 +175,7 @@ export function routeComposerReturn(
   document.addEventListener(
     'pointerdown',
     (event) => {
-      if (
-        event.pointerType === 'touch' ||
-        replayed.has(event) ||
-        document.activeElement !== findComposer()
-      ) {
+      if (event.pointerType === 'touch' || replayed.has(event)) {
         return
       }
       const key =
@@ -202,7 +203,7 @@ export function routeComposerReturn(
   document.addEventListener(
     'touchstart',
     (event) => {
-      if (replayed.has(event) || document.activeElement !== findComposer()) return
+      if (replayed.has(event)) return
       const key =
         event.target instanceof Element
           ? event.target.closest<HTMLElement>('[id="key-RETURN"]')

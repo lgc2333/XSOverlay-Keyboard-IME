@@ -112,6 +112,63 @@ public sealed class ForegroundAcquisitionTests
         Assert.Equal(1, api.Requests);
     }
 
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public void Keyboard_send_confirms_an_accepted_switch_during_the_foreground_gap(bool confirmed)
+    {
+        var api = new Platform { NormalSucceeds = true };
+        var lease = new ForegroundAcquisition(api, api.Host);
+        Assert.True(lease.Acquire(() => true, out _));
+        api.SuccessWithoutActivation = true;
+        api.OnRequest = () => api.Foreground = IntPtr.Zero;
+        api.OnConfirm = window =>
+        {
+            if (confirmed)
+                api.Foreground = window;
+            return confirmed;
+        };
+
+        Assert.Equal(confirmed, lease.Restore(ForegroundRelease.KeyboardSend));
+        Assert.Equal(1, api.Confirmations);
+        Assert.Equal(2, api.Requests);
+        Assert.Equal(0, api.Alt);
+    }
+
+    [Fact]
+    public void Keyboard_send_checks_the_original_identity_again_after_confirmation()
+    {
+        var api = new Platform { NormalSucceeds = true };
+        var lease = new ForegroundAcquisition(api, api.Host);
+        Assert.True(lease.Acquire(() => true, out _));
+        api.SuccessWithoutActivation = true;
+        api.OnRequest = () => api.Foreground = IntPtr.Zero;
+        api.OnConfirm = window =>
+        {
+            api.Foreground = window;
+            api.OriginalIdentityValid = false;
+            return true;
+        };
+
+        Assert.False(lease.Restore(ForegroundRelease.KeyboardSend));
+        Assert.Equal(1, api.Confirmations);
+        Assert.Equal(2, api.Requests);
+    }
+
+    [Fact]
+    public void Chatbox_send_does_not_wait_for_foreground_activation()
+    {
+        var api = new Platform { NormalSucceeds = true };
+        var lease = new ForegroundAcquisition(api, api.Host);
+        Assert.True(lease.Acquire(() => true, out _));
+        api.SuccessWithoutActivation = true;
+        api.OnRequest = () => api.Foreground = IntPtr.Zero;
+
+        Assert.False(lease.Restore(ForegroundRelease.ChatboxSend));
+        Assert.Equal(0, api.Confirmations);
+        Assert.Equal(2, api.Requests);
+    }
+
     private sealed class Platform : IForegroundPlatform
     {
         public IntPtr Host { get; } = (IntPtr)2;
@@ -123,9 +180,11 @@ public sealed class ForegroundAcquisitionTests
         internal bool OriginalIdentityValid = true;
         internal uint Inserted = 2;
         internal int Requests;
+        internal int Confirmations;
         internal int Alt;
         internal Action OnRequest;
         internal Action OnIdle;
+        internal Func<IntPtr, bool> OnConfirm;
 
         public WindowIdentity? Identify(IntPtr window) =>
             window == (IntPtr)1 && !OriginalIdentityValid ? null : new WindowIdentity(window, 10, 20);
@@ -143,6 +202,12 @@ public sealed class ForegroundAcquisitionTests
         }
 
         public void FocusWindow(IntPtr window) => Focus = window;
+
+        public bool ConfirmForegroundActivation(IntPtr window)
+        {
+            Confirmations++;
+            return OnConfirm?.Invoke(window) ?? false;
+        }
 
         public bool KeysAndMenusIdle(IntPtr original)
         {

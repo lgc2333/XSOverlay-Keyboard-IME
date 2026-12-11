@@ -364,9 +364,11 @@ public class PageOperationsTests
 
         public bool Acquire(Func<bool> current, FocusTicket ticket) => current();
 
+        public bool RecoverSubmission(Func<bool> current, FocusTicket ticket) => current();
+
         public bool HasFocus() => true;
 
-        public bool Restore() => true;
+        public bool Restore(ForegroundRelease release) => true;
 
         public void RetirePageWork() => Operations.RetirePending();
 

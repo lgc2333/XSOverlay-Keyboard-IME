@@ -31,15 +31,20 @@ export function installKeyboardIme(
   const notice = createComposerNotice()
   const chatbox = observeChatbox(committedComposerText, notice.setOverflow, notice.setSubmitFailed)
   const switchKey = createSwitchKey(chatbox.beginSwitch)
-  const submit = installComposerSubmit(notice.setSubmitFailed, replayNativeSubmit, keyboardSubmitPending)
-  const nativeOperations = nativeKeyOperations()
-  const returnRouting = routeComposerReturn(submit.defer, nativeOperations.isRelayed, submit.block)
-  const refreshChatbox = chatbox.refresh
   function endEditing(): void {
     // Blurring the DOM input does not release XSOverlay's virtual keyboard target.
     releaseKeyboardInputFocus()
     releaseComposerFocus()
   }
+  const submit = installComposerSubmit(
+    notice.setSubmitFailed,
+    replayNativeSubmit,
+    keyboardSubmitPending,
+    endEditing,
+  )
+  const nativeOperations = nativeKeyOperations()
+  const returnRouting = routeComposerReturn(submit.defer, nativeOperations.isRelayed, submit.block)
+  const refreshChatbox = chatbox.refresh
   keepComposerFocus((active) => {
     if (!active) {
       setImeComposing(false)
@@ -53,14 +58,14 @@ export function installKeyboardIme(
     bar.render(null)
     requestCancel()
   })
-  const admission = installComposerAdmission((outcome) => {
+  const admission = installComposerAdmission((outcome, recoverFocus) => {
     nativeOperations.cancelNativeKey()
     returnRouting.cancel()
     setImeComposing(false)
     clearPreedit()
     bar.render(null)
     switchKey.setActive(false)
-    submit.clear(outcome)
+    submit.clear(outcome, recoverFocus)
     if (outcome === 'revoked') endEditing()
   }, chatbox.beginEditing, nativeOperations.cancelNativeKey, submit.focusHeld)
 
@@ -69,9 +74,7 @@ export function installKeyboardIme(
     ...nativeOperations,
     refreshChatbox,
     awaitsSubmit: submit.awaits,
-    completeSubmit: (destination) => {
-      if (submit.complete(destination) && hasComposerFocus()) endEditing()
-    },
+    completeSubmit: (destination, success) => submit.complete(destination, success, admission.recoverFocus),
     setPreeditPlacement,
     setKeyboardFormat: switchKey.setKeyboardFormat,
     resolveReturn: returnRouting.resolve,

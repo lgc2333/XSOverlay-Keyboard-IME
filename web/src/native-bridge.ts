@@ -5,7 +5,7 @@ export interface FocusIdentity {
 }
 
 export interface FocusCancellationTrace {
-  cancelReason: 'focusout' | 'window-blur' | 'document-hidden'
+  cancelReason: 'focusout' | 'window-blur' | 'document-hidden' | 'new-page-action'
   pageEventUnixMs: number
   nextFocus?: 'keyboard-key' | 'other-element' | 'none'
 }
@@ -29,7 +29,7 @@ export interface CandidateAreaBounds {
 }
 
 interface PageMessageBodies {
-  focus: FocusIdentity & { kind: string; index: number } & Partial<FocusCancellationTrace>
+  focus: FocusIdentity & { kind: string; index: number; chatbox?: boolean } & Partial<FocusCancellationTrace>
   chatbox: { revision: number; active: boolean; text: string; submitting: boolean }
   'return-feedback': { numpad: boolean; x: number; y: number }
   'candidate-area': CandidateAreaBounds | null
@@ -68,8 +68,9 @@ export function requestReturn(id: number): boolean {
   return focusedAction('return', id)
 }
 
-export function requestSubmit(): boolean {
-  return focusedAction('submit')
+export function requestSubmit(chatbox: boolean): boolean {
+  const identity = focusIdentity?.()
+  return identity != null && post({ kind: 'focus', body: { kind: 'submit', ...identity, index: 0, chatbox } })
 }
 
 export function requestReturnFeedback(numpad: boolean, x: number, y: number): boolean {

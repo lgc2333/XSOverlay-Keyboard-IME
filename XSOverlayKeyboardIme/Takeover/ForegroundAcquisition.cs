@@ -2,6 +2,13 @@ using System;
 
 namespace XSOverlayKeyboardIme.Takeover
 {
+    internal enum ForegroundRelease
+    {
+        FocusLoss,
+        KeyboardSend,
+        ChatboxSend,
+    }
+
     internal readonly struct WindowIdentity
     {
         internal WindowIdentity(IntPtr handle, uint process, uint thread)
@@ -28,6 +35,7 @@ namespace XSOverlayKeyboardIme.Takeover
         IntPtr Focus { get; }
         WindowIdentity? Identify(IntPtr window);
         bool RequestForeground(IntPtr window);
+        bool ConfirmForegroundActivation(IntPtr window);
         void FocusWindow(IntPtr window);
         bool KeysAndMenusIdle(IntPtr original);
         uint InsertAltPair();
@@ -39,6 +47,7 @@ namespace XSOverlayKeyboardIme.Takeover
         private readonly IForegroundPlatform _api;
         private readonly IntPtr _host;
         private WindowIdentity? _previous;
+        private WindowIdentity? _submissionTarget;
 
         internal ForegroundAcquisition(IForegroundPlatform api, IntPtr host)
         {
@@ -50,6 +59,7 @@ namespace XSOverlayKeyboardIme.Takeover
 
         internal bool Acquire(Func<bool> valid, out string outcome)
         {
+            _submissionTarget = null;
             outcome = "before-foreground-request";
             if (!valid())
                 return false;
@@ -102,21 +112,53 @@ namespace XSOverlayKeyboardIme.Takeover
             && original.Matches(_api.Identify(original.Handle))
             && valid();
 
-        internal bool Restore()
+        internal bool Restore(ForegroundRelease release = ForegroundRelease.FocusLoss)
         {
+            _submissionTarget = null;
             var previous = _previous;
             _previous = null;
             if (
-                previous.HasValue
-                && _api.Foreground == _host
-                && previous.Value.Matches(_api.Identify(previous.Value.Handle))
-                && _api.Foreground == _host
+                previous is not { } target
+                || _api.Foreground != _host
+                || !target.Matches(_api.Identify(target.Handle))
+                || _api.Foreground != _host
             )
-            {
-                return _api.RequestForeground(previous.Value.Handle) && _api.Foreground == previous.Value.Handle;
-            }
+                return false;
 
-            return false;
+            if (release != ForegroundRelease.FocusLoss)
+                _submissionTarget = target;
+            if (!_api.RequestForeground(target.Handle))
+                return false;
+
+            // See ADR 0069. A desktop send needs to observe the activation the OS already accepted.
+            if (_api.Foreground == IntPtr.Zero && release == ForegroundRelease.KeyboardSend)
+            {
+                if (!target.Matches(_api.Identify(target.Handle)) || !_api.ConfirmForegroundActivation(target.Handle))
+                    return false;
+            }
+            return target.Matches(_api.Identify(target.Handle)) && _api.Foreground == target.Handle;
+        }
+
+        internal bool RecoverSubmission(Func<bool> valid)
+        {
+            var target = _submissionTarget;
+            _submissionTarget = null;
+            if (target is not { } original || !valid() || !original.Matches(_api.Identify(original.Handle)))
+                return false;
+
+            IntPtr foreground = _api.Foreground;
+            if (foreground != _host && foreground != original.Handle)
+                return false;
+            if (!valid() || _api.Foreground != foreground)
+                return false;
+            _previous = original;
+            if (foreground != _host && !_api.RequestForeground(_host))
+                return false;
+            if (!valid() || _api.Foreground != _host)
+                return false;
+
+            _api.FocusWindow(_host);
+            return valid() && Ensure();
         }
     }
 }

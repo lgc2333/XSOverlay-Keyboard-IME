@@ -10,7 +10,7 @@ export interface FocusUpdate extends FocusIdentity {
 
 /** Admission follows page-event arrival (ADR 0060); native browser input stays untouched. */
 export function installComposerAdmission(
-  clear: (outcome: ComposerFocusClear) => void,
+  clear: (outcome: ComposerFocusClear, recover: (composer: HTMLInputElement) => void) => void,
   beginEditing: () => void,
   cancelNativeKey: (reason: FocusCancellationTrace['cancelReason']) => void,
   focusHeld: () => void,
@@ -27,6 +27,7 @@ export function installComposerAdmission(
   let request = 0
   let phase: 'closed' | 'cleared' | 'open' | 'pending' | 'held' = 'closed'
   let tab: FocusIdentity | null = null
+  let recovery: HTMLInputElement | null = null
 
   function identity(): FocusIdentity {
     return { document: documentId!, revision, request }
@@ -43,6 +44,7 @@ export function installComposerAdmission(
     request = 0
     phase = 'closed'
     tab = null
+    recovery = null
     useFocusIdentity(() => (phase === 'held' ? identity() : null))
     return true
   }
@@ -57,9 +59,10 @@ export function installComposerAdmission(
       request = 0
       phase = 'cleared'
       tab = null
+      recovery = null
       const captured = identity()
       const outcome = update.kind === 'clear' ? 'revoked' : update.restored ? 'submit-ready' : 'submit-failed'
-      clear(outcome)
+      clear(outcome, recoverFocus)
       if (
         phase === 'cleared' &&
         captured.document === documentId &&
@@ -70,6 +73,7 @@ export function installComposerAdmission(
     } else if (update.revision === revision) {
       if (update.kind === 'open' && phase === 'cleared') {
         phase = 'open'
+        if (recovery != null) requestFocus('recover-submit')
       }
       else if (
         update.kind === 'held' &&
@@ -77,7 +81,10 @@ export function installComposerAdmission(
         update.request === request
       ) {
         phase = 'held'
+        const composer = recovery
+        recovery = null
         focusHeld()
+        if (composer != null && composer === findComposer()) composer.focus()
         // A success sent before the host got this request may arrive after the optimistic edit.
         beginEditing()
       }
@@ -88,16 +95,26 @@ export function installComposerAdmission(
     phase = 'closed'
     documentId = null
     tab = null
-    clear('revoked')
+    recovery = null
+    clear('revoked', recoverFocus)
   }
-  function requestFocus(): void {
+  function requestFocus(kind: 'request' | 'recover-submit' = 'request'): void {
     if (phase !== 'open' || documentId == null) return
     request = ++sequence
     phase = 'pending'
     beginEditing()
-    if (!reportFocus('request', identity())) phase = 'closed'
+    if (!reportFocus(kind, identity())) {
+      phase = 'closed'
+      recovery = null
+    }
+  }
+  function recoverFocus(composer: HTMLInputElement): void {
+    if (composer !== findComposer() || document.hidden || (phase !== 'cleared' && phase !== 'open')) return
+    recovery = composer
+    requestFocus('recover-submit')
   }
   function cancel(trace: FocusCancellationTrace): void {
+    recovery = null
     if (phase !== 'pending' && phase !== 'held') return
     const captured = identity()
     phase = 'closed'
@@ -109,6 +126,8 @@ export function installComposerAdmission(
   document.addEventListener(
     'pointerdown',
     (event) => {
+      if (event.isTrusted && recovery != null && event.target !== recovery)
+        cancel({ cancelReason: 'new-page-action', pageEventUnixMs: Date.now() })
       if (
         event.isTrusted &&
         event.isPrimary &&
@@ -120,6 +139,10 @@ export function installComposerAdmission(
     },
     true,
   )
+  document.addEventListener('focusin', (event) => {
+    if (recovery != null && event.target !== recovery)
+      cancel({ cancelReason: 'new-page-action', pageEventUnixMs: Date.now() })
+  }, true)
   document.addEventListener(
     'keydown',
     (event) => {
@@ -148,6 +171,7 @@ export function installComposerAdmission(
   document.addEventListener(
     'focusout',
     (event) => {
+      if (phase !== 'pending' && phase !== 'held') return
       const captured = identity()
       const pageEventUnixMs = Date.now()
       const related = event.relatedTarget
@@ -182,5 +206,5 @@ export function installComposerAdmission(
       request === expected.request
     )
   }
-  return { focusDocument, bindFocus, applyFocus, unbindFocus, ownsFocus }
+  return { focusDocument, bindFocus, applyFocus, unbindFocus, ownsFocus, recoverFocus }
 }

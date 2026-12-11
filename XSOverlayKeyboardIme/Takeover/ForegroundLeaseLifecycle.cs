@@ -6,8 +6,9 @@ internal interface IForegroundLeaseHost
 {
     void Post(Action action);
     bool Acquire(Func<bool> current, FocusTicket ticket);
+    bool RecoverSubmission(Func<bool> current, FocusTicket ticket);
     bool HasFocus();
-    bool Restore();
+    bool Restore(ForegroundRelease release);
     void RetirePageWork();
     void EndPageWork();
     void RefreshComposer();
@@ -21,7 +22,7 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
 {
     private readonly FocusAdmission _admission = new();
     private bool _hostTransitionInProgress;
-    private FocusTicket? _submissionClear;
+    private (FocusTicket Ticket, ForegroundRelease Release)? _submissionClear;
 
     internal FocusTicket? Current => _admission.Current;
 
@@ -50,12 +51,12 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
             Publish("open", ticket);
     }
 
-    internal bool Request(FocusTicket ticket)
+    internal bool Request(FocusTicket ticket, bool recovery = false)
     {
-        bool accepted = _admission.TryAcquire(ticket);
-        host.Trace("focus-request", ticket, $" accepted={accepted}");
+        bool accepted = _admission.TryAcquire(ticket, recovery);
+        host.Trace(recovery ? "focus-recover-request" : "focus-request", ticket, $" accepted={accepted}");
         if (accepted)
-            host.Post(() => AcquireOnHost(ticket));
+            host.Post(() => AcquireOnHost(ticket, recovery));
         return accepted;
     }
 
@@ -65,7 +66,7 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
         bool cancelled = _admission.Cancel(ticket);
         if (cancelled)
             host.RetirePageWork();
-        string cause = message.CancelReason is "focusout" or "window-blur" or "document-hidden"
+        string cause = message.CancelReason is "focusout" or "window-blur" or "document-hidden" or "new-page-action"
             ? message.CancelReason
             : "unspecified";
         string next = message.NextFocus is "keyboard-key" or "other-element" or "none"
@@ -80,12 +81,12 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
             host.Post(RunPendingCleanupOnHost);
     }
 
-    internal void Submit(FocusTicket ticket) =>
+    internal void Submit(FocusTicket ticket, bool chatbox = false) =>
         host.Post(() =>
         {
             if (_admission.RevokeHeld(ticket, out var clear))
             {
-                _submissionClear = clear;
+                _submissionClear = (clear, chatbox ? ForegroundRelease.ChatboxSend : ForegroundRelease.KeyboardSend);
                 host.RetirePageWork();
                 TraceRevocation(ticket, clear, "composer-submit");
                 RunPendingCleanupOnHost();
@@ -141,7 +142,7 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
     private void TraceRevocation(FocusTicket retired, FocusTicket clear, string cause) =>
         host.Trace("focus-revoked", retired, $" cause={cause} clearRev={clear.Revision}");
 
-    private void AcquireOnHost(FocusTicket ticket)
+    private void AcquireOnHost(FocusTicket ticket, bool recovery)
     {
         bool Current() => _admission.IsAcquiring(ticket);
         if (!Current())
@@ -150,7 +151,8 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
         _hostTransitionInProgress = true;
         try
         {
-            if (host.Acquire(Current, ticket) && _admission.Complete(ticket))
+            bool acquired = recovery ? host.RecoverSubmission(Current, ticket) : host.Acquire(Current, ticket);
+            if (acquired && _admission.Complete(ticket))
             {
                 Publish("held", ticket);
                 host.RefreshComposer();
@@ -186,7 +188,7 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
         {
             host.EndPageWork();
             disposeNativeServices();
-            host.Restore();
+            host.Restore(ForegroundRelease.FocusLoss);
         }
         finally
         {
@@ -203,21 +205,25 @@ internal sealed class ForegroundLeaseLifecycle(IForegroundLeaseHost host)
 
         while (_admission.TryGetPendingCleanup(out FocusTicket? clear))
         {
-            bool submission = clear is { } retired && _submissionClear?.SameRevision(retired) == true;
+            var release =
+                clear is { } retired && _submissionClear is { } submitted && submitted.Ticket.SameRevision(retired)
+                    ? submitted.Release
+                    : ForegroundRelease.FocusLoss;
+            bool submission = release != ForegroundRelease.FocusLoss;
             _submissionClear = null;
             bool restored;
             _hostTransitionInProgress = true;
             try
             {
                 host.EndPageWork();
-                restored = host.Restore();
+                restored = host.Restore(release);
                 host.RefreshComposer();
             }
             finally
             {
                 _hostTransitionInProgress = false;
             }
-            if (_admission.CompleteCleanup(clear) && clear.HasValue)
+            if (_admission.CompleteCleanup(clear, submission) && clear.HasValue)
                 Publish(submission ? "submit-cleared" : "clear", clear.Value, restored);
         }
     }

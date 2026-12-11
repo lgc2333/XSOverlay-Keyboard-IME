@@ -36,6 +36,7 @@ namespace XSOverlayKeyboardIme.Takeover
         private readonly object _sync = new object();
         private Phase _phase;
         private FocusTicket _ticket;
+        private bool _submissionRecovery;
 
         internal void Bind(string document)
         {
@@ -43,6 +44,7 @@ namespace XSOverlayKeyboardIme.Takeover
             {
                 _ticket = new FocusTicket(document, 1);
                 _phase = Phase.Clearing;
+                _submissionRecovery = false;
             }
         }
 
@@ -52,6 +54,7 @@ namespace XSOverlayKeyboardIme.Takeover
             {
                 _phase = Phase.Detaching;
                 _ticket = default;
+                _submissionRecovery = false;
             }
         }
 
@@ -66,12 +69,18 @@ namespace XSOverlayKeyboardIme.Takeover
             }
         }
 
-        internal bool TryAcquire(FocusTicket ticket)
+        internal bool TryAcquire(FocusTicket ticket, bool recovery = false)
         {
             lock (_sync)
             {
-                if (_phase != Phase.Open || ticket.Request <= 0 || !_ticket.SameRevision(ticket))
+                if (
+                    _phase != Phase.Open
+                    || ticket.Request <= 0
+                    || !_ticket.SameRevision(ticket)
+                    || (recovery && !_submissionRecovery)
+                )
                     return false;
+                _submissionRecovery = false;
                 _ticket = ticket;
                 _phase = Phase.Acquiring;
                 return true;
@@ -119,7 +128,7 @@ namespace XSOverlayKeyboardIme.Takeover
             }
         }
 
-        internal bool CompleteCleanup(FocusTicket? clear)
+        internal bool CompleteCleanup(FocusTicket? clear, bool submission = false)
         {
             lock (_sync)
             {
@@ -130,6 +139,7 @@ namespace XSOverlayKeyboardIme.Takeover
                 }
                 if (_phase != Phase.Clearing || !clear.HasValue || !_ticket.SameRevision(clear.Value))
                     return false;
+                _submissionRecovery = submission;
                 _phase = Phase.AwaitingPage;
                 return true;
             }
@@ -182,6 +192,7 @@ namespace XSOverlayKeyboardIme.Takeover
             retired = _ticket;
             _ticket = new FocusTicket(_ticket.Document, _ticket.Revision + 1);
             _phase = Phase.Clearing;
+            _submissionRecovery = false;
             clear = _ticket;
             return true;
         }

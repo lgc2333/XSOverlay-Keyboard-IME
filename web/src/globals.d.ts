@@ -25,7 +25,7 @@ interface KeyboardPageApi
     ReturnType<typeof nativeKeyOperations> {
   refreshChatbox: (revision: number, success?: boolean, error?: string | null) => void
   awaitsSubmit: (destination: SubmitDestination) => boolean
-  completeSubmit: (destination: SubmitDestination) => void
+  completeSubmit: (destination: SubmitDestination, success: boolean) => void
   setKeyboardFormat: (format: string | null) => void
   setPreeditPlacement: (placement: PreeditPlacement) => void
   resolveReturn: (id: number, taken: boolean) => void

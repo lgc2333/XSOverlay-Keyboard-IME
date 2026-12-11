@@ -13,21 +13,43 @@ test('replays the native send after the host restores the old focus target', asy
 
   keyboard.focus('submit-cleared', 2, { restored: true })
   await expect.poll(() => nativeSubmits(page)).toBe(1)
-  await expect(composer).toBeFocused()
-  await page.evaluate(async () => {
-    // Model the installed API's blur when it receives the native release notification.
-    const { Client } = await import('/apps/Shared/js/api.js')
-    Client.Socket!.addEventListener('message', (event) => {
-      if (JSON.parse(event.data).command === 'KeyboardInputFocusReleased')
-        document.getElementById('keyboard-voice-input')!.blur()
-    })
-  })
-  keyboard.send('KeyboardInputFocusReleased', { focusId: 'native-focus', reason: 'manual' })
-  await keyboard.flush()
-  await expect(composer).toBeFocused()
+  await expect(composer).not.toBeFocused()
   keyboard.send('KeyboardTextSent', null)
   await expect(composer).not.toBeFocused()
 })
+
+for (const action of ['Send button', 'Return'] as const) {
+  test(`${action} receipt still clears the sent draft when the view loses focus`, async ({ page, keyboard }) => {
+    await keyboard.holdComposer()
+    const composer = page.locator('#keyboard-voice-input')
+    const speechModule = '/apps/UserInterface/Default/Keyboard/js/keyboard-speech-composer.js'
+    test.skip(!(await page.request.get(speechModule)).ok(), 'Requires the installed XSOverlay composer module.')
+    await page.evaluate(async (moduleUrl) => {
+      const apiPath = '/apps/Shared/js/api.js'
+      const { Client } = await import(apiPath)
+      const { createKeyboardSpeechComposer } = await import(moduleUrl)
+      const state = { VoiceInput: document.getElementById('keyboard-voice-input') }
+      const speech = createKeyboardSpeechComposer({ state })
+      Client.Socket!.addEventListener('message', (event: MessageEvent<string>) => {
+        if (JSON.parse(event.data).command === 'KeyboardTextSent') speech.onKeyboardTextSent()
+      })
+    }, speechModule)
+    await composer.fill('draft')
+    if (action === 'Return') {
+      await pressReturn(page, 'pointer')
+      await expect.poll(() => keyboard.focusMessages('return')).toHaveLength(1)
+      keyboard.operation('return', { id: keyboard.focusMessages('return')[0]!.index, taken: false })
+    } else {
+      await page.locator('#keyboard-voice-send').click()
+    }
+    await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
+    keyboard.focus('submit-cleared', 2, { restored: true })
+    await expect.poll(() => nativeSubmits(page)).toBe(1)
+    await page.evaluate(() => window.dispatchEvent(new Event('blur')))
+    keyboard.send('KeyboardTextSent', null)
+    await expect(composer).toHaveValue('')
+  })
+}
 
 test('shows an error and preserves the draft when the old focus cannot be restored', async ({ page, keyboard }) => {
   await keyboard.holdComposer()
@@ -40,9 +62,37 @@ test('shows an error and preserves the draft when the old focus cannot be restor
   await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
   await expect(page.getByRole('status')).toBeVisible()
   await expect(page.locator('#keyboard-voice-input + [role="status"]')).toBeVisible()
-  await expect(composer).toBeFocused()
+  await expect(composer).not.toBeFocused()
   await expect(composer).toHaveValue('draft')
   expect(await nativeSubmits(page)).toBe(0)
+  keyboard.focus('open', 2)
+  await expect.poll(() => keyboard.focusMessages('recover-submit')).toHaveLength(1)
+  keyboard.focus('held', 2, { request: 2 })
+  await expect(composer).toBeFocused()
+  expect(await nativeSubmits(page)).toBe(0)
+})
+
+test('a failed foreground handoff lets the composer recover its existing virtual keyboard owner', async ({ page, keyboard }) => {
+  test.skip(!(await (await page.request.get('/native-keyboard-available')).json()), 'Requires the installed XSOverlay keyboard modules.')
+  await keyboard.holdComposer()
+  const composer = page.locator('#keyboard-voice-input')
+  await composer.fill('draft')
+  await page.evaluate(async () => {
+    const apiPath = '/apps/Shared/js/api.js'
+    const { RequestKeyboardInputFocus } = await import(apiPath)
+    RequestKeyboardInputFocus(document.getElementById('keyboard-voice-input')!)
+  })
+  await pressReturn(page, 'DOM')
+  await expect.poll(() => keyboard.focusMessages('return')).toHaveLength(1)
+  keyboard.operation('return', { id: keyboard.focusMessages('return')[0]!.index, taken: false })
+  await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
+  keyboard.focus('submit-cleared', 2, { restored: false })
+  keyboard.focus('open', 2)
+  await expect.poll(() => keyboard.focusMessages('recover-submit')).toHaveLength(1)
+  expect(keyboard.commands.some(({ command }) => command === 'ReleaseKeyboardInputFocus')).toBe(false)
+  keyboard.focus('held', 2, { request: 2 })
+  await expect(composer).toBeFocused()
+  await expect(composer).toHaveValue('draft')
 })
 
 test('a native success receipt removes an earlier error and ends editing', async ({ page, keyboard }) => {
@@ -58,19 +108,18 @@ test('a native success receipt removes an earlier error and ends editing', async
   await keyboard.flush()
   await page.locator('#keyboard-voice-send').click()
   await pressReturn(page, 'pointer')
-  await composer.press('Enter')
   await keyboard.flush()
   expect(await nativeSubmits(page)).toBe(0)
-  await composer.click()
-  await expect.poll(() => keyboard.focusMessages('request')).toHaveLength(2)
+  await expect.poll(() => keyboard.focusMessages('recover-submit')).toHaveLength(1)
   keyboard.focus('held', 2, { request: 2 })
-  await keyboard.flush()
+  await expect(composer).toBeFocused()
   await page.locator('#keyboard-voice-send').click()
   await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(2)
   keyboard.focus('submit-cleared', 3, { restored: true })
   await expect.poll(() => nativeSubmits(page)).toBe(1)
-  await expect(composer).toBeFocused()
+  await expect(composer).not.toBeFocused()
   await expect(page.getByRole('status')).toBeVisible()
+  await page.evaluate(() => window.dispatchEvent(new Event('blur')))
   keyboard.send('KeyboardTextSent', null)
   await expect(page.getByRole('status')).toHaveCount(0)
   await expect(composer).not.toBeFocused()
@@ -86,6 +135,22 @@ test('genuine focus loss cancels a deferred send before restoration arrives', as
   await keyboard.flush()
   expect(await nativeSubmits(page)).toBe(0)
   await expect(page.locator('#key-F1')).toBeFocused()
+})
+
+test('moving focus during recovery leaves the newly focused control alone', async ({ page, keyboard }) => {
+  await keyboard.holdComposer()
+  await page.locator('#keyboard-voice-input').fill('draft')
+  await page.locator('#keyboard-voice-send').click()
+  await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
+  keyboard.focus('submit-cleared', 2, { restored: false })
+  await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
+  keyboard.focus('open', 2)
+  await expect.poll(() => keyboard.focusMessages('recover-submit')).toHaveLength(1)
+  await page.locator('#key-F1').focus()
+  keyboard.focus('held', 2, { request: 2 })
+  await keyboard.flush()
+  await expect(page.locator('#key-F1')).toBeFocused()
+  expect(await nativeSubmits(page)).toBe(0)
 })
 
 test('a receipt from an earlier edit leaves a newly focused composer alone', async ({ page, keyboard }) => {
@@ -139,7 +204,7 @@ test('a blank draft cannot hold a later native release while waiting for a recei
 
 for (const input of ['pointer', 'touch'] as const) {
   for (const restored of [true, false]) {
-    test(`${input} Return gives one feedback when restore ${restored ? 'succeeds' : 'fails'}`, async ({ page, keyboard }) => {
+    test(`${input} Return gives feedback once per press when restore ${restored ? 'succeeds' : 'fails'}`, async ({ page, keyboard }) => {
       await keyboard.holdComposer()
       await observeReturnSound(page, keyboard)
       const composer = page.locator('#keyboard-voice-input')
@@ -156,7 +221,7 @@ for (const input of ['pointer', 'touch'] as const) {
       keyboard.focus('submit-cleared', 2, { restored })
       keyboard.focus('submit-cleared', 2, { restored })
       await expect.poll(() => keyboard.focusMessages('cleared').filter((entry) => entry.revision === 2)).toHaveLength(2)
-      await expect(composer).toBeFocused()
+      await expect(composer).not.toBeFocused()
       if (restored) {
         expect(await nativeSubmits(page)).toBe(1)
         expect(await nativeFeedback()).toBe(1)
@@ -165,6 +230,11 @@ for (const input of ['pointer', 'touch'] as const) {
         await expect(page.getByRole('status')).toHaveText('Send failed. Try again.')
         await expect(composer).toHaveValue('draft')
         await expect.poll(() => returnSounds(page)).toBe(1)
+        keyboard.focus('open', 2)
+        await keyboard.flush()
+        expect(await pressReturn(page, input)).toBe(true)
+        await expect.poll(() => returnSounds(page)).toBe(2)
+        expect(keyboard.focusMessages('return')).toHaveLength(1)
         expect(await nativeSubmits(page)).toBe(0)
         expect(await nativeFeedback()).toBe(0)
       }

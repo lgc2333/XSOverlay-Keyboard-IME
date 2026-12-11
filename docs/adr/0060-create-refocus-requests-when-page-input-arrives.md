@@ -1,6 +1,7 @@
 ---
 status: accepted
 amends: ['0050', '0058']
+amended_by: ['0068']
 ---
 
 # 以网页收到操作作为新聚焦请求的边界

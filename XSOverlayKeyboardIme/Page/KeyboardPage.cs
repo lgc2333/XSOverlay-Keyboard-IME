@@ -131,7 +131,7 @@ internal static class KeyboardPage
                 Send("return", new { id = focus.Index, taken = KeyboardCapture.TryAcceptReturn(focus.Ticket) });
                 return;
             }
-            if (ImeHost.Current?.HandleFocusMessage(focus) == true && focus.Kind == "request")
+            if (ImeHost.Current?.HandleFocusMessage(focus) == true && focus.Kind is "request" or "recover-submit")
                 ChatboxIntegration.BeginEditing();
         }
         catch (Exception ex)
