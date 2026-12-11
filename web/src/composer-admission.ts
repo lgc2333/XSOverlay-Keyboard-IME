@@ -1,4 +1,5 @@
 import { findComposer, hasComposerFocus } from './composer-focus'
+import type { ComposerFocusClear } from './composer-submit'
 import type { FocusCancellationTrace, FocusIdentity } from './native-bridge'
 import { reportFocus, useFocusIdentity } from './native-bridge'
 
@@ -9,9 +10,10 @@ export interface FocusUpdate extends FocusIdentity {
 
 /** Admission follows page-event arrival (ADR 0060); native browser input stays untouched. */
 export function installComposerAdmission(
-  clear: (submitRestored?: boolean) => void,
+  clear: (outcome: ComposerFocusClear) => void,
   beginEditing: () => void,
   cancelNativeKey: (reason: FocusCancellationTrace['cancelReason']) => void,
+  focusHeld: () => void,
 ) {
   // Keyboard pages may use a non-secure local origin, where randomUUID is unavailable.
   const focusDocument = Array.from(
@@ -56,7 +58,8 @@ export function installComposerAdmission(
       phase = 'cleared'
       tab = null
       const captured = identity()
-      clear(update.kind === 'submit-cleared' ? update.restored === true : undefined)
+      const outcome = update.kind === 'clear' ? 'revoked' : update.restored ? 'submit-ready' : 'submit-failed'
+      clear(outcome)
       if (
         phase === 'cleared' &&
         captured.document === documentId &&
@@ -74,6 +77,7 @@ export function installComposerAdmission(
         update.request === request
       ) {
         phase = 'held'
+        focusHeld()
         // A success sent before the host got this request may arrive after the optimistic edit.
         beginEditing()
       }
@@ -84,7 +88,7 @@ export function installComposerAdmission(
     phase = 'closed'
     documentId = null
     tab = null
-    clear()
+    clear('revoked')
   }
   function requestFocus(): void {
     if (phase !== 'open' || documentId == null) return

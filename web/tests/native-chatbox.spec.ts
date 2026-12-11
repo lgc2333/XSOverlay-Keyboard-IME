@@ -21,6 +21,8 @@ test.beforeEach(async ({ page, request, keyboard }) => {
   )
 
   await page.evaluate(async () => {
+    const apiPath = '/apps/Shared/js/api.js'
+    const { Send } = await import(apiPath)
     const prefix = '/apps/UserInterface/Default/Keyboard/js/'
     const { createKeyboardState } = await import(`${prefix}keyboard-state.js`)
     const { createKeyboardSpeechComposer } = await import(
@@ -42,8 +44,10 @@ test.beforeEach(async ({ page, request, keyboard }) => {
     const speech = createKeyboardSpeechComposer({
       state,
       commands: { SendVRChatChatboxText: 'SendVRChatChatboxText' },
-      send: (command: string, json: string) =>
-        window.messages.push(`${command}:${json}`),
+      send: (command: string, json: string) => {
+        window.messages.push(`${command}:${json}`)
+        Send(command, json, null)
+      },
       releaseKeyboardInputFocus: () => {
         if (!window.nativeChatbox.deferBlur)
           document.getElementById('keyboard-voice-input')!.blur()
@@ -118,7 +122,7 @@ test('an unsuccessful native send preserves the draft and shows the original fai
   await expect(input).toBeFocused()
   await expect(page.locator('#keyboard-ime-notice')).toHaveText(reason)
   await page.evaluate(() => window.nativeChatbox.speech.handleVRChatChatboxTextResult({ success: true }))
-  keyboard.send('VRChatChatboxTextResult', { success: true })
+  keyboard.operation('chatbox', { revision: 2, success: true, error: null })
   await expect(input).not.toBeFocused()
   await expect(page.locator('#keyboard-ime-notice')).toHaveCount(0)
 })
@@ -131,6 +135,23 @@ test('a mixed native result ends the edit and still displays the final failure',
   keyboard.operation('chatbox', { revision: 1, success: true, error: reason })
   await expect.poll(() => keyboard.messages('chatbox').at(-1)).toMatchObject({ revision: 1, active: false })
   await expect(page.locator('#keyboard-ime-notice')).toHaveText(reason)
+})
+
+test('a deferred ChatBox send ignores a text receipt and ends on its own success', async ({ page, keyboard }) => {
+  await keyboard.holdComposer()
+  const input = page.locator('#keyboard-voice-input')
+  await input.fill('formal send')
+  await input.press('Enter')
+  await expect.poll(() => keyboard.focusMessages('return')).toHaveLength(1)
+  keyboard.operation('return', { id: keyboard.focusMessages('return')[0]!.index, taken: false })
+  await expect.poll(() => keyboard.focusMessages('submit')).toHaveLength(1)
+  keyboard.focus('submit-cleared', 2, { restored: true })
+  await expect(input).toHaveAttribute('aria-busy', 'true')
+  keyboard.send('KeyboardTextSent', null)
+  await keyboard.flush()
+  await expect(input).toBeFocused()
+  keyboard.send('VRChatChatboxTextResult', { success: true })
+  await expect(input).not.toBeFocused()
 })
 
 test('matching focus confirmation reopens a draft after a preceding success refresh', async ({ page, keyboard }) => {

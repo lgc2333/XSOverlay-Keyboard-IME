@@ -1,4 +1,4 @@
-import { hasComposerFocus } from './composer-focus'
+import { findComposer, hasComposerFocus } from './composer-focus'
 import { requestSubmit } from './native-bridge'
 
 const SendButtonId = 'keyboard-voice-send'
@@ -10,15 +10,33 @@ interface DeferredComposerSubmit {
 }
 
 export type DeferComposerSubmit = (submission: DeferredComposerSubmit) => boolean
+export type ComposerFocusClear = 'revoked' | 'submit-ready' | 'submit-failed'
+export type SubmitDestination = 'keyboard' | 'chatbox'
+export type ReplayNativeSubmit = (replay: () => void) => SubmitDestination | null
 
 /** Defers the page's own send action until the host has restored its old target. */
-export function installComposerSubmit(showFailure: (active: boolean) => void) {
-  let pending: DeferredComposerSubmit | null = null
+export function installComposerSubmit(
+  showFailure: (active: boolean) => void,
+  replayNativeSubmit: ReplayNativeSubmit,
+  keyboardSubmitPending: () => boolean,
+) {
+  let pending: (DeferredComposerSubmit & { composer: HTMLInputElement }) | null = null
+  let awaitingResult: SubmitDestination | null = null
+  let requiresFocus = false
   let replaying = false
 
+  function block(event: Event): boolean {
+    if (!pending && !requiresFocus && !keyboardSubmitPending()) return false
+    event.preventDefault()
+    event.stopImmediatePropagation()
+    return true
+  }
+
   const defer: DeferComposerSubmit = (submission) => {
-    if (pending != null || !hasComposerFocus()) return false
-    pending = submission
+    const composer = findComposer()
+    if (composer == null || !hasComposerFocus()) return false
+    if (pending != null || requiresFocus || keyboardSubmitPending()) return true
+    pending = { ...submission, composer }
     if (requestSubmit()) return true
     pending = null
     return false
@@ -42,11 +60,7 @@ export function installComposerSubmit(showFailure: (active: boolean) => void) {
     ) {
       return
     }
-    if (pending != null) {
-      event.preventDefault()
-      event.stopImmediatePropagation()
-      return
-    }
+    if (block(event)) return
     if (!hasComposerFocus()) return
     const replay =
       event.type === 'pointerdown' && event instanceof PointerEvent
@@ -74,22 +88,50 @@ export function installComposerSubmit(showFailure: (active: boolean) => void) {
 
   document.addEventListener('pointerdown', intercept, true)
   document.addEventListener('click', intercept, true)
-  document.addEventListener('input', () => showFailure(false), true)
+  document.addEventListener('input', (event) => {
+    if (event.target === findComposer()) showFailure(false)
+  }, true)
+  document.addEventListener('focusout', (event) => {
+    if (event.target === pending?.composer) pending = null
+  }, true)
+  document.addEventListener('focusin', (event) => {
+    if (event.target === findComposer() && !replaying) awaitingResult = null
+  }, true)
+  window.addEventListener('blur', () => { pending = null })
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) pending = null
+  })
 
   return {
     defer,
-    clear(restored: boolean): void {
+    block,
+    focusHeld(): void {
+      requiresFocus = false
+      awaitingResult = null
+    },
+    awaits(destination: SubmitDestination): boolean {
+      return awaitingResult === destination
+    },
+    complete(destination: SubmitDestination): boolean {
+      if (awaitingResult !== destination) return false
+      awaitingResult = null
+      requiresFocus = false
+      showFailure(false)
+      return true
+    },
+    clear(outcome: ComposerFocusClear): void {
       const queued = pending
       pending = null
-      if (queued == null) return
-      if (!restored || (queued.button != null && !queued.button.isConnected)) {
+      requiresFocus = outcome !== 'revoked'
+      if (queued == null || queued.composer !== findComposer() || !hasComposerFocus()) return
+      if (outcome !== 'submit-ready' || (queued.button != null && !queued.button.isConnected)) {
         showFailure(true)
         queued.onFailure?.()
         return
       }
       replaying = true
       try {
-        queued.replay()
+        awaitingResult = replayNativeSubmit(queued.replay)
       } finally {
         replaying = false
       }

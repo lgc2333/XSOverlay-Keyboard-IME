@@ -74,12 +74,15 @@ body { margin: 10px; }
 <div id="keyboard-container"><div id="keyboard-composer-wrap"><input id="keyboard-voice-input"><button id="keyboard-voice-send">Send</button></div>
 <div id="keyboard-main"><div class="row"><button id="key-F1" class="key" style="width:64px;height:64px;margin:2px">F1</button><button class="key" style="width:600px">A</button></div>
 <div class="row" id="bottom"><button id="key-LCONTROL" class="key dark" style="width:96px;height:64px;margin:2px">Ctrl</button><button id="key-LALT" class="key dark" style="width:80px;height:64px;margin:2px">Alt</button><button id="key-SPACE" class="key" style="width:320px;height:64px;margin:2px;transition:all 150ms">Space</button><button id="key-RCONTROL" class="key dark" style="width:96px;height:64px;margin:2px">Ctrl</button><button id="key-RETURN" class="key" style="width:64px;height:64px;margin:2px">Return</button></div></div><div id="keyboard-background"></div></div>
-<script>
+<script type="module">
+import { Send } from '/apps/Shared/js/api.js'
 window.messages = [];
 for (const eventType of ['pointerdown', 'click']) {
   document.getElementById('keyboard-voice-send').addEventListener(eventType, (event) => {
     event.preventDefault();
     window.messages.push('native-submit');
+    const text = document.getElementById('keyboard-voice-input').value;
+    if (text.trim()) Send('SendKeyboardText', null, text);
   });
 }
 for (const eventType of ['pointerdown', 'touchstart']) {

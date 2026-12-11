@@ -3,6 +3,7 @@ import { createCandidateBar } from './candidate-bar'
 import { observeChatbox } from './chatbox'
 import { createComposerNotice } from './composer-notice'
 import { installComposerSubmit } from './composer-submit'
+import type { ReplayNativeSubmit } from './composer-submit'
 import { routeComposerReturn } from './composer-return'
 import {
   clearPreedit,
@@ -20,15 +21,19 @@ import { createSwitchKey } from './switch-key'
 import { installComposerAdmission } from './composer-admission'
 import { hasComposerFocus, releaseComposerFocus } from './composer-focus'
 
-export function installKeyboardIme(releaseKeyboardInputFocus: () => void): void {
+export function installKeyboardIme(
+  releaseKeyboardInputFocus: () => void,
+  replayNativeSubmit: ReplayNativeSubmit,
+  keyboardSubmitPending: () => boolean,
+): void {
   if (window.__xsoKeyboardIme != null) return
   const bar = createCandidateBar()
   const notice = createComposerNotice()
   const chatbox = observeChatbox(committedComposerText, notice.setOverflow, notice.setSubmitFailed)
   const switchKey = createSwitchKey(chatbox.beginSwitch)
-  const submit = installComposerSubmit(notice.setSubmitFailed)
+  const submit = installComposerSubmit(notice.setSubmitFailed, replayNativeSubmit, keyboardSubmitPending)
   const nativeOperations = nativeKeyOperations()
-  const returnRouting = routeComposerReturn(submit.defer, nativeOperations.isRelayed)
+  const returnRouting = routeComposerReturn(submit.defer, nativeOperations.isRelayed, submit.block)
   const refreshChatbox = chatbox.refresh
   function endEditing(): void {
     // Blurring the DOM input does not release XSOverlay's virtual keyboard target.
@@ -48,24 +53,24 @@ export function installKeyboardIme(releaseKeyboardInputFocus: () => void): void 
     bar.render(null)
     requestCancel()
   })
-  const admission = installComposerAdmission((submitRestored) => {
+  const admission = installComposerAdmission((outcome) => {
     nativeOperations.cancelNativeKey()
     returnRouting.cancel()
     setImeComposing(false)
     clearPreedit()
     bar.render(null)
     switchKey.setActive(false)
-    submit.clear(submitRestored === true)
-    if (submitRestored === undefined) endEditing()
-  }, chatbox.beginEditing, nativeOperations.cancelNativeKey)
+    submit.clear(outcome)
+    if (outcome === 'revoked') endEditing()
+  }, chatbox.beginEditing, nativeOperations.cancelNativeKey, submit.focusHeld)
 
   window.__xsoKeyboardIme = {
     ...admission,
     ...nativeOperations,
     refreshChatbox,
-    completeSubmit: () => {
-      notice.setSubmitFailed(false)
-      if (hasComposerFocus()) endEditing()
+    awaitsSubmit: submit.awaits,
+    completeSubmit: (destination) => {
+      if (submit.complete(destination) && hasComposerFocus()) endEditing()
     },
     setPreeditPlacement,
     setKeyboardFormat: switchKey.setKeyboardFormat,

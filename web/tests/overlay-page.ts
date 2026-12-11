@@ -48,6 +48,7 @@ async function openOverlayPage(page: Page, role: 'keyboard' | 'settings', html?:
         export function Send(command, jsonData, rawData) {
           Client.Socket.send(JSON.stringify({ command, jsonData, rawData }))
         }
+        export function RequestKeyboardInputFocus() {}
         export function ReleaseKeyboardInputFocus() {}
       `,
     }))

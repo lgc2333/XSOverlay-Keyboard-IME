@@ -13,6 +13,7 @@ import type {
 export function routeComposerReturn(
   deferSubmit: DeferComposerSubmit,
   isRelayed: (event: KeyboardEvent) => boolean,
+  blockSubmit: (event: Event) => boolean,
 ): {
   cancel: () => void
   resolve: (id: number, taken: boolean) => void
@@ -65,6 +66,7 @@ export function routeComposerReturn(
       ) {
         return
       }
+      if (blockSubmit(event)) return
       const target = event.target
       if (target == null) return
       const send = () => replay(target, new KeyboardEvent('keydown', event))
@@ -88,7 +90,9 @@ export function routeComposerReturn(
     release: () => Event,
     point: { clientX: number; clientY: number },
   ): void {
-    if (presses.has(id) || window.__xsoKeyboardImeHost == null) return
+    if (presses.has(id) || window.__xsoKeyboardImeHost == null || blockSubmit(event)) return
+    event.preventDefault()
+    event.stopImmediatePropagation()
     let repeat: NativeRepeatController | undefined
     let nativeInput: NativeKeyboardInput | undefined
     let firstTaken = false
