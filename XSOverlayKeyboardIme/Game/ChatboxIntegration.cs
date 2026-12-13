@@ -20,11 +20,23 @@ internal static class ChatboxIntegration
     private static VRChatOscService _service;
     private static VRChatOscTarget _target;
     private static int _generation;
+    private static PreviewStatus? _lastStatus;
+
+    private readonly record struct PreviewStatus(
+        int Revision,
+        bool Active,
+        bool HasText,
+        bool Submitting,
+        bool Accepted
+    );
 
     internal static void BindPage()
     {
         lock (Gate)
+        {
+            _lastStatus = null;
             Broadcast.BindPage();
+        }
     }
 
     internal static void Attach(VRChatOscService service)
@@ -34,6 +46,7 @@ internal static class ChatboxIntegration
             _service = service;
             _target = null;
             Broadcast.ResetDelivery();
+            HostLog.Debug("[chatbox] OSC service attached");
         }
     }
 
@@ -42,7 +55,21 @@ internal static class ChatboxIntegration
         if (state == null)
             return;
         lock (Gate)
-            Broadcast.Update(state.Active, state.Text, state.Submitting, state.Revision);
+        {
+            bool accepted = Broadcast.TryUpdate(state.Active, state.Text, state.Submitting, state.Revision);
+            var status = new PreviewStatus(
+                state.Revision,
+                state.Active,
+                !string.IsNullOrEmpty(state.Text),
+                state.Submitting,
+                accepted
+            );
+            if (_lastStatus != status)
+            {
+                _lastStatus = status;
+                HostLog.Debug($"[chatbox] {status}");
+            }
+        }
     }
 
     internal static void BeginEditing()
@@ -68,6 +95,8 @@ internal static class ChatboxIntegration
             var generation = _service?.TargetGeneration ?? 0;
             if (!IsCurrentTarget(target, generation))
             {
+                if (_target != null)
+                    HostLog.Debug("[chatbox] OSC target unavailable");
                 _target = null;
                 Broadcast.ResetDelivery();
                 return;
@@ -77,6 +106,7 @@ internal static class ChatboxIntegration
                 _target = target;
                 _generation = generation;
                 Broadcast.ResetDelivery();
+                HostLog.Debug($"[chatbox] OSC target ready generation={generation}");
             }
             Broadcast.Pump(Clock.ElapsedMilliseconds);
         }
@@ -129,11 +159,19 @@ internal static class ChatboxIntegration
     {
         IPEndPoint endpoint = _target?.OscEndPoint;
         if (endpoint == null || !IsCurrentTarget(_target, _generation))
+        {
+            HostLog.Debug($"[chatbox] skipped {address} because the OSC target changed");
             return;
+        }
         try
         {
             var bytes = OscMessageSerializer.Serialize(address, arguments);
             Udp.Send(bytes.AsSpan(), endpoint);
+            HostLog.Debug(
+                address == "/chatbox/typing" && arguments[0] is bool typing
+                    ? $"[chatbox] sent {address} active={typing}"
+                    : $"[chatbox] sent {address}"
+            );
         }
         catch (Exception error)
         {

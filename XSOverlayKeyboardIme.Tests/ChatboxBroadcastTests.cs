@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Text.Json;
 using XSOverlayKeyboardIme.Chatbox;
 using Xunit;
 
@@ -94,6 +95,29 @@ namespace XSOverlayKeyboardIme.Tests
             Assert.Single(Texts());
             _broadcast.Pump(2200);
             Assert.Equal("next draft", Texts()[1]);
+        }
+
+        [Theory]
+        [InlineData(false)]
+        [InlineData(true)]
+        public void Page_can_resume_typing_and_previews_with_the_serialized_revision_after_send(bool reopen)
+        {
+            _broadcast.BeginSubmission();
+            _broadcast.CompleteSubmission(0, true);
+            DrainRefreshes();
+            if (reopen)
+                ReplacePage();
+
+            var refresh = JsonSerializer.SerializeToElement(LatestRefresh);
+            var revision = refresh.GetProperty("revision").GetInt32();
+            Assert.Equal(!reopen, refresh.GetProperty("success").GetBoolean());
+            Assert.Equal(JsonValueKind.Null, refresh.GetProperty("error").ValueKind);
+            _broadcast.BeginEditing();
+            Snapshot("next draft", revision: revision);
+            _broadcast.Pump(1000);
+
+            Assert.True(LatestTyping());
+            Assert.Equal("next draft", Assert.Single(Texts()));
         }
 
         [Theory]
@@ -349,7 +373,7 @@ namespace XSOverlayKeyboardIme.Tests
         }
 
         private void Snapshot(string text, bool active = true, int? revision = null) =>
-            _broadcast.Update(active, text, false, revision ?? LatestRefresh.Revision);
+            _broadcast.TryUpdate(active, text, false, revision ?? LatestRefresh.Revision);
 
         private string[] Texts() =>
             _osc.Where(message => message.Address == "/chatbox/input")

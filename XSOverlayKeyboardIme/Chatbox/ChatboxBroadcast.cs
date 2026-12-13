@@ -1,4 +1,5 @@
 using System;
+using System.Text.Json.Serialization;
 
 namespace XSOverlayKeyboardIme.Chatbox
 {
@@ -56,15 +57,16 @@ namespace XSOverlayKeyboardIme.Chatbox
                 ClearPreview();
         }
 
-        internal void Update(bool active, string text, bool submitting, int revision)
+        internal bool TryUpdate(bool active, string text, bool submitting, int revision)
         {
             if (_pageLifetime == null || _pendingSubmissions != 0 || revision != _revision)
-                return;
+                return false;
             _active = active;
             _text = Preview(text ?? string.Empty);
             _submitting = submitting;
             if (!active || _text.Length == 0)
                 _sentText = string.Empty;
+            return true;
         }
 
         internal void BeginSubmission()
@@ -158,5 +160,9 @@ namespace XSOverlayKeyboardIme.Chatbox
         }
     }
 
-    internal readonly record struct ChatboxRefresh(int Revision, bool Success, string Error);
+    internal readonly record struct ChatboxRefresh(
+        [property: JsonPropertyName("revision")] int Revision,
+        [property: JsonPropertyName("success")] bool Success,
+        [property: JsonPropertyName("error")] string Error
+    );
 }

@@ -175,8 +175,10 @@ internal static class KeyboardPage
 
     internal static void RefreshChatbox(ChatboxRefresh refresh)
     {
-        if (_bound)
-            Send("chatbox", refresh);
+        if (!_bound)
+            return;
+        Send("chatbox", refresh);
+        HostLog.Debug($"[chatbox] refresh revision={refresh.Revision} success={refresh.Success}");
     }
 
     internal static void Detach(string cause)
