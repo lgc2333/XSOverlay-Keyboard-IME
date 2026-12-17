@@ -184,6 +184,8 @@ namespace XSOverlayKeyboardIme.Ime
 
         internal void BindComposerDocument(string document) => _focus.Bind(document);
 
+        internal void RequestRefreshComposer() => _window?.Post(RefreshComposer);
+
         internal void CloseComposerDocument(string cause)
         {
             _focus.Detach();
@@ -339,6 +341,11 @@ namespace XSOverlayKeyboardIme.Ime
                 return;
             }
 
+            if (!CandidateClickSettings.IsEnabled(_profiles?.ReadActive()))
+            {
+                return;
+            }
+
             if (!CandidateDigit.TryRead(index, out char digit, out VirtualKey key))
             {
                 return;
@@ -454,7 +461,21 @@ namespace XSOverlayKeyboardIme.Ime
                 _imeName = name;
                 if (owner.HasValue)
                 {
-                    HostLog.Info("the IME is now '" + (name.Length == 0 ? "unreadable" : name) + "'");
+                    string identity =
+                        profile.HasValue
+                            ? " service="
+                                + profile.Value.Service
+                                + " profile="
+                                + profile.Value.Profile
+                                + " language=0x"
+                                + profile.Value.Language.ToString("x4")
+                            : string.Empty;
+                    HostLog.Info(
+                        "the IME is now '"
+                            + (name.Length == 0 ? "unreadable" : name)
+                            + "'"
+                            + identity
+                    );
                 }
             }
 
@@ -496,7 +517,15 @@ namespace XSOverlayKeyboardIme.Ime
                 PublishSwitchIcon();
                 if (!_focus.Allows(owner.Value))
                     return;
-                _onComposerState(new ComposerState(true, name, choices, activeProfile));
+                _onComposerState(
+                    new ComposerState(
+                        true,
+                        name,
+                        choices,
+                        activeProfile,
+                        CandidateClickSettings.IsEnabled(profile)
+                    )
+                );
                 return;
             }
 

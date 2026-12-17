@@ -18,12 +18,19 @@ namespace XSOverlayKeyboardIme.Ime
         internal ComposerState(bool active, string ime)
             : this(active, ime, NoProfiles, -1) { }
 
-        internal ComposerState(bool active, string ime, IReadOnlyList<ImeChoice> profiles, int activeProfile)
+        internal ComposerState(
+            bool active,
+            string ime,
+            IReadOnlyList<ImeChoice> profiles,
+            int activeProfile,
+            bool candidateClick = false
+        )
         {
             Active = active;
             Ime = ime;
             Profiles = profiles ?? NoProfiles;
             ActiveProfile = activeProfile;
+            CandidateClick = candidateClick;
         }
 
         /// <summary>True while the keyboard's composer holds the focus.</summary>
@@ -37,5 +44,8 @@ namespace XSOverlayKeyboardIme.Ime
 
         /// <summary>The position of the active IME in Profiles, or -1 when unknown.</summary>
         internal int ActiveProfile { get; }
+
+        /// <summary>Whether the current IME accepts clicking a candidate as its digit key.</summary>
+        internal bool CandidateClick { get; }
     }
 }

@@ -90,10 +90,13 @@ export function createCandidateBar(): CandidateBar {
   let activeProfile = -1
   let profileSignature = ''
   let menuOpen = false
+  let clickableCandidates = false
+  let lastView: CompositionView | null = null
 
   function render(view: CompositionView | null): void {
+    lastView = view
     const shown = view?.candidates ?? []
-    const signature = JSON.stringify([shown, view?.selected ?? -1])
+    const signature = JSON.stringify([shown, view?.selected ?? -1, clickableCandidates])
     if (signature === candidateSignature) return
     candidateSignature = signature
     candidates.replaceChildren(
@@ -109,6 +112,11 @@ export function createCandidateBar(): CandidateBar {
     ime = view.ime
     profiles = view.profiles
     activeProfile = view.activeProfile
+    const nextClickable = view.candidateClick === true
+    if (nextClickable !== clickableCandidates) {
+      clickableCandidates = nextClickable
+      render(lastView)
+    }
 
     const shown = view.active
     const clickable = shown && profiles.length > 0
@@ -265,7 +273,7 @@ export function createCandidateBar(): CandidateBar {
     element.append(number, label)
 
     // A press asks for that digit, so a candidate is picked the way its number says.
-    if (index < ClickableCandidates) {
+    if (clickableCandidates && index < ClickableCandidates) {
       element.classList.add(RayItemClass)
       element.addEventListener('pointerdown', (event) => {
         event.preventDefault()

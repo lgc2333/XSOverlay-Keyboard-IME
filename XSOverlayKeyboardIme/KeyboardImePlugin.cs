@@ -31,6 +31,7 @@ public sealed class KeyboardImePlugin : BasePlugin
         try
         {
             PreeditSettings.Initialize(Config);
+            CandidateClickSettings.Initialize(Config);
             _harmony.PatchAll(typeof(KeyboardImePlugin).Assembly);
             ImeHost.Start(
                 KeyboardPage.CreateOperations,
@@ -40,6 +41,7 @@ public sealed class KeyboardImePlugin : BasePlugin
             );
             ImeHost.Current.FocusChanged = (kind, ticket, restored) =>
                 MainThreadDispatcher.Post(() => KeyboardPage.ShowFocus(kind, ticket, restored));
+            CandidateClickSettings.Changed = () => ImeHost.Current?.RequestRefreshComposer();
             HostLog.Info("Exodus keyboard hooks loaded.");
         }
         catch
@@ -60,6 +62,7 @@ public sealed class KeyboardImePlugin : BasePlugin
     {
         KeyboardPage.Detach("plugin-unload");
         PreeditSettings.Unload();
+        CandidateClickSettings.Unload();
         _harmony?.UnpatchSelf();
         _harmony = null;
         return true;

@@ -10,6 +10,13 @@ test('a press on a candidate asks for the digit it draws', async ({ page, keyboa
     selectionStart: 2,
     selectionEnd: 2,
   })
+  keyboard.operation('composerState', {
+    active: true,
+    ime: 'Test IME',
+    profiles: [],
+    activeProfile: -1,
+    candidateClick: true,
+  })
   const candidates = page.locator('.ime-candidate')
   await expect(candidates).toHaveCount(12)
   await expect(candidates.nth(2)).toHaveClass(/dropdown-item/)
