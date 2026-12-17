@@ -1,6 +1,6 @@
 import barStyles from './candidate-bar.css'
 import type { ComposerStateView, CompositionView, ProfileView } from './ime-view'
-import { reportCandidateArea, requestProfile } from './native-bridge'
+import { reportCandidateArea, requestCandidate, requestProfile } from './native-bridge'
 import { ensurePageStyle } from './page-style'
 
 export const CandidateBarId = 'keyboard-ime-bar'
@@ -14,6 +14,9 @@ const CurrentProfileClass = 'ime-profile-current'
 /** The page's ray only hits these classes, so the clickable parts borrow them. */
 const RayButtonClass = 'dropdown-button'
 const RayItemClass = 'dropdown-item'
+
+/** The bar draws a digit on this many candidates, so only they can be picked. */
+const ClickableCandidates = 9
 
 /** The width of the side fade; the reveal keeps the active candidate clear of it. */
 const EdgeFadeWidth = 32
@@ -29,7 +32,7 @@ export interface CandidateBar {
 /**
  * The candidate bar: one row between the toolbar and the keys, owned by this script.
  * It shows the candidates, and the IME this thread composes with while the composer
- * holds the focus. See ADR 0004, ADR 0018 and ADR 0035.
+ * holds the focus. See ADR 0004, ADR 0070 and ADR 0035.
  * The name opens every IME this machine offers and picking one asks the plugin to
  * activate it; the language is drawn only when the list spans more than one. See ADR 0039.
  * The active candidate is scrolled just far enough into view, never centred, and only
@@ -260,6 +263,17 @@ export function createCandidateBar(): CandidateBar {
     label.textContent = text
 
     element.append(number, label)
+
+    // A press asks for that digit, so a candidate is picked the way its number says.
+    if (index < ClickableCandidates) {
+      element.classList.add(RayItemClass)
+      element.addEventListener('pointerdown', (event) => {
+        event.preventDefault()
+        event.stopPropagation()
+        requestCandidate(index)
+      })
+    }
+
     return element
   }
 

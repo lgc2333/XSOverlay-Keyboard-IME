@@ -221,6 +221,9 @@ namespace XSOverlayKeyboardIme.Ime
                 case "cancel-composition":
                     QueueCancel(ticket);
                     break;
+                case "candidate":
+                    _window?.Post(() => SelectCandidate(message.Index, ticket));
+                    break;
             }
             return false;
         }
@@ -319,6 +322,33 @@ namespace XSOverlayKeyboardIme.Ime
                 if (!_focus.Allows(owner))
                     return;
                 Enqueue(KeyStroke.FromKey(VirtualKey.Escape, false), owner);
+            }
+            window.Post(HostWindow.StrokeMessage);
+        }
+
+        /// <summary>
+        /// Presses the digit the bar drew on a candidate, so the IME answers it as it
+        /// answers that key. A digit only picks a candidate while the IME composes.
+        /// </summary>
+        private void SelectCandidate(int index, FocusTicket owner)
+        {
+            CompositionSession session = _session;
+            HostWindow window = _window;
+            if (session == null || window == null || !session.Composing)
+            {
+                return;
+            }
+
+            if (!CandidateDigit.TryRead(index, out char digit, out VirtualKey key))
+            {
+                return;
+            }
+
+            lock (_strokeLock)
+            {
+                if (!_focus.Allows(owner))
+                    return;
+                Enqueue(KeyStroke.FromText(digit, key, false), owner);
             }
             window.Post(HostWindow.StrokeMessage);
         }
