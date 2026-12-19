@@ -99,6 +99,14 @@ export function requestProfile(index: number): boolean {
   return focusedAction('profile', index)
 }
 
+/**
+ * Asks the plugin to press the digit the bar drew on a candidate, which is the only
+ * way a candidate can be picked: the IME decides what that key does.
+ */
+export function requestCandidate(index: number): boolean {
+  return focusedAction('candidate', index)
+}
+
 function post(message: PageMessage): boolean {
   return window.__xsoKeyboardImeHost?.postMessage(message) ?? false
 }

@@ -33,6 +33,8 @@ export interface ComposerStateView {
   profiles: ProfileView[]
   /** The position of the active IME, or -1 when the plugin cannot say. */
   activeProfile: number
+  /** Whether clicking a candidate sends its digit for the current IME. */
+  candidateClick?: boolean
 }
 
 /**

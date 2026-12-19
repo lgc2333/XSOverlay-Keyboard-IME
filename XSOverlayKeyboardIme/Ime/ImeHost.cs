@@ -184,6 +184,8 @@ namespace XSOverlayKeyboardIme.Ime
 
         internal void BindComposerDocument(string document) => _focus.Bind(document);
 
+        internal void RequestRefreshComposer() => _window?.Post(RefreshComposer);
+
         internal void CloseComposerDocument(string cause)
         {
             _focus.Detach();
@@ -220,6 +222,9 @@ namespace XSOverlayKeyboardIme.Ime
                     break;
                 case "cancel-composition":
                     QueueCancel(ticket);
+                    break;
+                case "candidate":
+                    _window?.Post(() => SelectCandidate(message.Index, ticket));
                     break;
             }
             return false;
@@ -319,6 +324,38 @@ namespace XSOverlayKeyboardIme.Ime
                 if (!_focus.Allows(owner))
                     return;
                 Enqueue(KeyStroke.FromKey(VirtualKey.Escape, false), owner);
+            }
+            window.Post(HostWindow.StrokeMessage);
+        }
+
+        /// <summary>
+        /// Presses the digit the bar drew on a candidate, so the IME answers it as it
+        /// answers that key. A digit only picks a candidate while the IME composes.
+        /// </summary>
+        private void SelectCandidate(int index, FocusTicket owner)
+        {
+            CompositionSession session = _session;
+            HostWindow window = _window;
+            if (session == null || window == null || !session.Composing)
+            {
+                return;
+            }
+
+            if (!CandidateClickSettings.IsEnabled(_profiles?.ReadActive()))
+            {
+                return;
+            }
+
+            if (!CandidateDigit.TryRead(index, out char digit, out VirtualKey key))
+            {
+                return;
+            }
+
+            lock (_strokeLock)
+            {
+                if (!_focus.Allows(owner))
+                    return;
+                Enqueue(KeyStroke.FromText(digit, key, false), owner);
             }
             window.Post(HostWindow.StrokeMessage);
         }
@@ -424,7 +461,21 @@ namespace XSOverlayKeyboardIme.Ime
                 _imeName = name;
                 if (owner.HasValue)
                 {
-                    HostLog.Info("the IME is now '" + (name.Length == 0 ? "unreadable" : name) + "'");
+                    string identity =
+                        profile.HasValue
+                            ? " service="
+                                + profile.Value.Service
+                                + " profile="
+                                + profile.Value.Profile
+                                + " language=0x"
+                                + profile.Value.Language.ToString("x4")
+                            : string.Empty;
+                    HostLog.Info(
+                        "the IME is now '"
+                            + (name.Length == 0 ? "unreadable" : name)
+                            + "'"
+                            + identity
+                    );
                 }
             }
 
@@ -466,7 +517,15 @@ namespace XSOverlayKeyboardIme.Ime
                 PublishSwitchIcon();
                 if (!_focus.Allows(owner.Value))
                     return;
-                _onComposerState(new ComposerState(true, name, choices, activeProfile));
+                _onComposerState(
+                    new ComposerState(
+                        true,
+                        name,
+                        choices,
+                        activeProfile,
+                        CandidateClickSettings.IsEnabled(profile)
+                    )
+                );
                 return;
             }
 
