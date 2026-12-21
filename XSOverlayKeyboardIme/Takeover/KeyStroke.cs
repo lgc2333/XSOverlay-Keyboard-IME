@@ -8,6 +8,9 @@ namespace XSOverlayKeyboardIme.Takeover
         /// <summary>A character the page already resolved.</summary>
         Text,
 
+        /// <summary>A digit that expires when composition ends. See ADR 0071.</summary>
+        Candidate,
+
         /// <summary>A named key, optionally with shift held.</summary>
         Key,
 
@@ -39,9 +42,9 @@ namespace XSOverlayKeyboardIme.Takeover
 
         internal bool Shift { get; }
 
-        internal static KeyStroke FromText(char text, VirtualKey key, bool shift)
+        internal static KeyStroke FromText(char text, VirtualKey key, bool shift, bool candidate = false)
         {
-            return new KeyStroke(text, key, shift, KeyStrokeKind.Text);
+            return new KeyStroke(text, key, shift, candidate ? KeyStrokeKind.Candidate : KeyStrokeKind.Text);
         }
 
         internal static KeyStroke FromKey(VirtualKey key, bool shift)
@@ -64,13 +67,14 @@ namespace XSOverlayKeyboardIme.Takeover
         internal bool IsModifier =>
             Kind is KeyStrokeKind.ModifierDown or KeyStrokeKind.ModifierUp or KeyStrokeKind.ModifierPress;
 
-        internal bool CountsAsComposition => Kind is KeyStrokeKind.Text or KeyStrokeKind.Key;
+        internal bool CountsAsComposition => Kind is KeyStrokeKind.Text or KeyStrokeKind.Key or KeyStrokeKind.Candidate;
 
         internal string Describe()
         {
             switch (Kind)
             {
                 case KeyStrokeKind.Text:
+                case KeyStrokeKind.Candidate:
                     return "'" + Text + "'";
                 case KeyStrokeKind.System:
                     return "Win+Space";

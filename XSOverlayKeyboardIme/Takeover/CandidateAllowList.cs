@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.Linq;
 using XSOverlayKeyboardIme.Ime;
 
 namespace XSOverlayKeyboardIme.Takeover
@@ -36,7 +37,8 @@ namespace XSOverlayKeyboardIme.Takeover
     /// </summary>
     internal static class CandidateAllowList
     {
-        internal static readonly AllowedInputMethod[] BuiltIn =
+        private static readonly char[] EntrySeparators = [';', ',', '\n', '\r'];
+        private static readonly AllowedInputMethod[] BuiltIn =
         {
             new AllowedInputMethod(
                 0x0804,
@@ -70,21 +72,21 @@ namespace XSOverlayKeyboardIme.Takeover
             ),
         };
 
-        internal static bool IsAllowed(LanguageProfile profile, string extra)
+        /// <summary>Only a known text service can opt into digit clicks. See ADR 0070.</summary>
+        internal static bool IsAllowed(
+            LanguageProfile? profile,
+            string extra,
+            bool enabled = true,
+            bool onlyAllowListed = true
+        )
         {
-            foreach (AllowedInputMethod item in BuiltIn)
-            {
-                if (item.Matches(profile))
-                    return true;
-            }
+            if (!enabled || profile is not { Type: KeyboardInputType.TextService } active)
+                return false;
+            if (!onlyAllowListed)
+                return true;
 
-            foreach (AllowedInputMethod item in Parse(extra))
-            {
-                if (item.Matches(profile))
-                    return true;
-            }
-
-            return false;
+            bool Matches(AllowedInputMethod item) => item.Matches(active);
+            return BuiltIn.Any(Matches) || Parse(extra).Any(Matches);
         }
 
         internal static List<AllowedInputMethod> Parse(string text)
@@ -93,26 +95,23 @@ namespace XSOverlayKeyboardIme.Takeover
             if (string.IsNullOrWhiteSpace(text))
                 return result;
 
-            foreach (string raw in text.Split(new[] { ';', ',', '\n', '\r' }, StringSplitOptions.RemoveEmptyEntries))
+            foreach (string raw in text.Split(EntrySeparators, StringSplitOptions.RemoveEmptyEntries))
             {
-                string[] parts = raw.Trim().Split(new[] { ':' }, StringSplitOptions.RemoveEmptyEntries);
+                // Preserve empty fields so a missing language cannot become a wildcard.
+                string[] parts = raw.Split(':', StringSplitOptions.TrimEntries);
+                if (
+                    parts.Length is not (2 or 3)
+                    || !Guid.TryParse(parts[^2], out Guid service)
+                    || !Guid.TryParse(parts[^1], out Guid profile)
+                )
+                    continue;
+
                 ushort? language = null;
-                string serviceText;
-                string profileText;
-
-                if (parts.Length == 2)
+                if (parts.Length == 3)
                 {
-                    serviceText = parts[0];
-                    profileText = parts[1];
-                }
-                else if (parts.Length == 3)
-                {
-                    string languageText = parts[0].Trim();
-                    if (
-                        languageText.StartsWith("0x", StringComparison.OrdinalIgnoreCase)
-                    )
+                    string languageText = parts[0];
+                    if (languageText.StartsWith("0x", StringComparison.OrdinalIgnoreCase))
                         languageText = languageText.Substring(2);
-
                     if (
                         !ushort.TryParse(
                             languageText,
@@ -123,19 +122,7 @@ namespace XSOverlayKeyboardIme.Takeover
                     )
                         continue;
                     language = parsedLanguage;
-                    serviceText = parts[1];
-                    profileText = parts[2];
                 }
-                else
-                {
-                    continue;
-                }
-
-                if (
-                    !Guid.TryParse(serviceText.Trim(), out Guid service)
-                    || !Guid.TryParse(profileText.Trim(), out Guid profile)
-                )
-                    continue;
 
                 result.Add(new AllowedInputMethod(language, service, profile));
             }

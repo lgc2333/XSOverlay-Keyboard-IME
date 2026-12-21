@@ -135,6 +135,10 @@ namespace XSOverlayKeyboardIme.Ime
             if (!owner.HasValue || !_focus.Allows(owner.Value))
                 return false;
 
+            // A pending key alone cannot authorize a candidate press.
+            if (key.Style == PageKeyStyle.Candidate && !session.Composing)
+                return false;
+
             // A queued ordinary key may start composition. Modifier edges do not. See ADR 0040.
             bool inFlight;
             lock (_strokeLock)
@@ -222,9 +226,6 @@ namespace XSOverlayKeyboardIme.Ime
                     break;
                 case "cancel-composition":
                     QueueCancel(ticket);
-                    break;
-                case "candidate":
-                    _window?.Post(() => SelectCandidate(message.Index, ticket));
                     break;
             }
             return false;
@@ -328,38 +329,6 @@ namespace XSOverlayKeyboardIme.Ime
             window.Post(HostWindow.StrokeMessage);
         }
 
-        /// <summary>
-        /// Presses the digit the bar drew on a candidate, so the IME answers it as it
-        /// answers that key. A digit only picks a candidate while the IME composes.
-        /// </summary>
-        private void SelectCandidate(int index, FocusTicket owner)
-        {
-            CompositionSession session = _session;
-            HostWindow window = _window;
-            if (session == null || window == null || !session.Composing)
-            {
-                return;
-            }
-
-            if (!CandidateClickSettings.IsEnabled(_profiles?.ReadActive()))
-            {
-                return;
-            }
-
-            if (!CandidateDigit.TryRead(index, out char digit, out VirtualKey key))
-            {
-                return;
-            }
-
-            lock (_strokeLock)
-            {
-                if (!_focus.Allows(owner))
-                    return;
-                Enqueue(KeyStroke.FromText(digit, key, false), owner);
-            }
-            window.Post(HostWindow.StrokeMessage);
-        }
-
         private void Run()
         {
             try
@@ -455,28 +424,14 @@ namespace XSOverlayKeyboardIme.Ime
             string name = owner.HasValue ? _profiles?.Describe(profile) ?? string.Empty : string.Empty;
             if (owner.HasValue && !_focus.Allows(owner.Value))
                 return;
-            bool nameChanged = name != _imeName;
-            if (nameChanged)
+            bool inputChanged = name != _imeName || !Nullable.Equals(profile, _switchProfile);
+            _imeName = name;
+            if (owner.HasValue && inputChanged)
             {
-                _imeName = name;
-                if (owner.HasValue)
-                {
-                    string identity =
-                        profile.HasValue
-                            ? " service="
-                                + profile.Value.Service
-                                + " profile="
-                                + profile.Value.Profile
-                                + " language=0x"
-                                + profile.Value.Language.ToString("x4")
-                            : string.Empty;
-                    HostLog.Info(
-                        "the IME is now '"
-                            + (name.Length == 0 ? "unreadable" : name)
-                            + "'"
-                            + identity
-                    );
-                }
+                string identity = profile is { Type: KeyboardInputType.TextService } active
+                    ? $" language=0x{active.Language:x4} service={active.Service} profile={active.Profile}"
+                    : string.Empty;
+                HostLog.Info($"the IME is now '{(name.Length == 0 ? "unreadable" : name)}'{identity}");
             }
 
             if (owner.HasValue)
@@ -502,12 +457,7 @@ namespace XSOverlayKeyboardIme.Ime
                     }
                 }
 
-                if (
-                    nameChanged
-                    || !Nullable.Equals(profile, _switchProfile)
-                    || !_modeOwner.HasValue
-                    || !_modeOwner.Value.SameRequest(owner.Value)
-                )
+                if (inputChanged || !_modeOwner.HasValue || !_modeOwner.Value.SameRequest(owner.Value))
                 {
                     _switchProfile = profile;
                     ClearLanguageBar();
@@ -518,13 +468,7 @@ namespace XSOverlayKeyboardIme.Ime
                 if (!_focus.Allows(owner.Value))
                     return;
                 _onComposerState(
-                    new ComposerState(
-                        true,
-                        name,
-                        choices,
-                        activeProfile,
-                        CandidateClickSettings.IsEnabled(profile)
-                    )
+                    new ComposerState(true, name, choices, activeProfile, CandidateClickSettings.IsEnabled(profile))
                 );
                 return;
             }
@@ -611,6 +555,13 @@ namespace XSOverlayKeyboardIme.Ime
                     KeyStroke stroke = queued.Stroke;
                     try
                     {
+                        // A previous key may have committed while this press waited. See ADR 0070 and 0071.
+                        if (
+                            stroke.Kind == KeyStrokeKind.Candidate
+                            && (!session.Composing || !CandidateClickSettings.IsEnabled(_profiles?.ReadActive()))
+                        )
+                            continue;
+
                         if (!session.Send(stroke, queued.Owner, () => _focus.CanSend(queued.Owner)))
                             _focus.RevokeHeld(queued.Owner, "ime-send-rejected");
                     }

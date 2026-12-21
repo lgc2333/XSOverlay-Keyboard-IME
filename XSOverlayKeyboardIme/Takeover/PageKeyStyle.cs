@@ -9,6 +9,9 @@ namespace XSOverlayKeyboardIme.Takeover
         /// <summary>One complete press of a key that types.</summary>
         Standard,
 
+        /// <summary>A press on a numbered candidate. See ADR 0071.</summary>
+        Candidate,
+
         /// <summary>A modifier the page holds down until it is pressed again.</summary>
         Sticky,
 

@@ -51,18 +51,13 @@ namespace XSOverlayKeyboardIme.Ime
             Changed = null;
         }
 
-        internal static bool IsEnabled(LanguageProfile? profile)
-        {
-            if (_enabled == null || !_enabled.Value)
-                return false;
-            if (!profile.HasValue)
-                return false;
-            if (profile.Value.Type != KeyboardInputType.TextService)
-                return false;
-            if (_onlyAllowListed == null || !_onlyAllowListed.Value)
-                return true;
-            return CandidateAllowList.IsAllowed(profile.Value, _extraAllowedInputMethods?.Value);
-        }
+        internal static bool IsEnabled(LanguageProfile? profile) =>
+            CandidateAllowList.IsAllowed(
+                profile,
+                _extraAllowedInputMethods?.Value,
+                enabled: _enabled?.Value == true,
+                onlyAllowListed: _onlyAllowListed?.Value ?? true
+            );
 
         private static void OnSettingChanged(object sender, EventArgs args) => Changed?.Invoke();
     }

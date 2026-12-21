@@ -31,10 +31,13 @@ namespace XSOverlayKeyboardIme.Takeover
         {
             strokes.Clear();
 
-            if (key.Style != PageKeyStyle.Standard)
+            if (key.Style is not (PageKeyStyle.Standard or PageKeyStyle.Candidate))
             {
                 return KeyOwnership.Page;
             }
+
+            if (key.Style == PageKeyStyle.Candidate && gate != TakeoverGate.Composing)
+                return KeyOwnership.Swallow;
 
             // The language switch reaches our own IME, so Windows must get it. See ADR 0036.
             if (IsSystemSwitch(key))
@@ -83,7 +86,9 @@ namespace XSOverlayKeyboardIme.Takeover
             }
             if (text.Length == 1)
             {
-                strokes.Add(KeyStroke.FromText(text[0], key.NativeKey, HasShift(key)));
+                strokes.Add(
+                    KeyStroke.FromText(text[0], key.NativeKey, HasShift(key), key.Style == PageKeyStyle.Candidate)
+                );
                 return KeyOwnership.Ime;
             }
 

@@ -2,10 +2,7 @@ using XSOverlayKeyboardIme.Input;
 
 namespace XSOverlayKeyboardIme.Takeover
 {
-    /// <summary>
-    /// The digit a candidate carries on the bar: the first nine are 1 to 9. Picking a
-    /// candidate is pressing its digit; what the IME does with that key stays its answer.
-    /// </summary>
+    /// <summary>The candidate bar's digit-to-key mapping. See ADR 0071.</summary>
     internal static class CandidateDigit
     {
         internal const int Count = 9;

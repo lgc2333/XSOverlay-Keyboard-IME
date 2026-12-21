@@ -126,6 +126,11 @@ internal static class KeyboardPage
             var focus = envelope.Body.Deserialize<FocusMessage>(Json);
             if (focus?.Document != _document)
                 return;
+            if (focus.Kind == "candidate")
+            {
+                KeyboardCapture.AcceptCandidate(focus.Index, focus.Ticket);
+                return;
+            }
             if (focus.Kind == "return")
             {
                 Send("return", new { id = focus.Index, taken = KeyboardCapture.TryAcceptReturn(focus.Ticket) });

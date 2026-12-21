@@ -99,10 +99,7 @@ export function requestProfile(index: number): boolean {
   return focusedAction('profile', index)
 }
 
-/**
- * Asks the plugin to press the digit the bar drew on a candidate, which is the only
- * way a candidate can be picked: the IME decides what that key does.
- */
+/** Asks for the digit shown beside a candidate. See ADR 0071. */
 export function requestCandidate(index: number): boolean {
   return focusedAction('candidate', index)
 }

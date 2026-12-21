@@ -52,6 +52,33 @@ internal static class KeyboardCapture
         if (input.KeyPressStyle != 0 || input.Value is not { Length: > 0 })
             return false;
 
+        Enum.TryParse(input.Value[0], ignoreCase: true, out VirtualKeyCode nativeKey);
+        var key = new PageKey(
+            PageKeyStyle.Standard,
+            input.Value,
+            input.WebValue,
+            PageModifiersFor(keyboard),
+            (VirtualKey)nativeKey
+        );
+        return ImeHost.Current?.TryAcceptKey(key, () => ReleaseSticky(keyboard), source, includePageKeys) == true;
+    }
+
+    internal static void AcceptCandidate(int index, FocusTicket source)
+    {
+        var keyboard = _keyboard;
+        if (
+            keyboard == null
+            || FocusedComposer == null
+            || !CandidateDigit.TryRead(index, out char digit, out VirtualKey nativeKey)
+        )
+            return;
+
+        var key = new PageKey(PageKeyStyle.Candidate, null, digit.ToString(), PageModifiersFor(keyboard), nativeKey);
+        ImeHost.Current?.TryAcceptKey(key, () => ReleaseSticky(keyboard), source, includePageKeys: true);
+    }
+
+    private static PageModifiers PageModifiersFor(VirtualKeyboard keyboard)
+    {
         var state = keyboard.State();
         var modifiers = PageModifiers.None;
         if (state.leftShift || state.rightShift)
@@ -62,10 +89,7 @@ internal static class KeyboardCapture
             modifiers |= PageModifiers.Alt;
         if (state.activeKeys.Contains("LWIN") || state.activeKeys.Contains("RWIN"))
             modifiers |= PageModifiers.Meta;
-        Enum.TryParse(input.Value[0], ignoreCase: true, out VirtualKeyCode nativeKey);
-
-        var key = new PageKey(PageKeyStyle.Standard, input.Value, input.WebValue, modifiers, (VirtualKey)nativeKey);
-        return ImeHost.Current?.TryAcceptKey(key, () => ReleaseSticky(keyboard), source, includePageKeys) == true;
+        return modifiers;
     }
 
     internal static bool TryAcceptCapsLock(VirtualKeyboard keyboard, KeyboardEvent input) =>

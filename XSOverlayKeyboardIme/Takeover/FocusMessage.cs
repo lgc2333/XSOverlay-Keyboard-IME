@@ -7,7 +7,7 @@ namespace XSOverlayKeyboardIme.Takeover
         public string Document { get; set; }
         public long Revision { get; set; }
         public long Request { get; set; }
-        public int Index { get; set; }
+        public int Index { get; set; } = -1;
         public bool Chatbox { get; set; }
         public string CancelReason { get; set; }
         public long PageEventUnixMs { get; set; }

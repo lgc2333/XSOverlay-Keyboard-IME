@@ -32,7 +32,7 @@ export interface CandidateBar {
 /**
  * The candidate bar: one row between the toolbar and the keys, owned by this script.
  * It shows the candidates, and the IME this thread composes with while the composer
- * holds the focus. See ADR 0004, ADR 0070 and ADR 0035.
+ * holds the focus. See ADR 0004, ADR 0035, ADR 0070 and ADR 0071.
  * The name opens every IME this machine offers and picking one asks the plugin to
  * activate it; the language is drawn only when the list spans more than one. See ADR 0039.
  * The active candidate is scrolled just far enough into view, never centred, and only
@@ -91,17 +91,22 @@ export function createCandidateBar(): CandidateBar {
   let profileSignature = ''
   let menuOpen = false
   let clickableCandidates = false
-  let lastView: CompositionView | null = null
+  let composing = false
 
   function render(view: CompositionView | null): void {
-    lastView = view
+    const wasComposing = composing
+    composing = view?.composing === true
     const shown = view?.candidates ?? []
-    const signature = JSON.stringify([shown, view?.selected ?? -1, clickableCandidates])
-    if (signature === candidateSignature) return
+    const signature = JSON.stringify([shown, view?.selected ?? -1])
+    if (signature === candidateSignature) {
+      if (wasComposing !== composing) updateClickTargets()
+      return
+    }
     candidateSignature = signature
     candidates.replaceChildren(
       ...shown.map((text, index) => createCandidate(text, index, view)),
     )
+    updateClickTargets()
     active = candidates.querySelector<HTMLElement>(`.${SelectedClass}`)
     revealPending = true
     revealActive()
@@ -115,7 +120,7 @@ export function createCandidateBar(): CandidateBar {
     const nextClickable = view.candidateClick === true
     if (nextClickable !== clickableCandidates) {
       clickableCandidates = nextClickable
-      render(lastView)
+      updateClickTargets()
     }
 
     const shown = view.active
@@ -262,27 +267,35 @@ export function createCandidateBar(): CandidateBar {
     element.className = 'ime-candidate'
     element.classList.toggle(SelectedClass, view != null && index === view.selected)
 
-    const number = document.createElement('span')
-    number.className = 'ime-number'
-    number.textContent = String(index + 1)
+    if (index < ClickableCandidates) {
+      const number = document.createElement('span')
+      number.className = 'ime-number'
+      number.textContent = String(index + 1)
+      element.append(number)
+    }
 
     const label = document.createElement('span')
     label.className = 'ime-text'
     label.textContent = text
+    element.append(label)
 
-    element.append(number, label)
-
-    // A press asks for that digit, so a candidate is picked the way its number says.
-    if (clickableCandidates && index < ClickableCandidates) {
-      element.classList.add(RayItemClass)
-      element.addEventListener('pointerdown', (event) => {
-        event.preventDefault()
-        event.stopPropagation()
+    // Even a display-only press must leave the composer focused.
+    element.addEventListener('pointerdown', (event) => {
+      event.preventDefault()
+      event.stopPropagation()
+      if (event.isPrimary && event.button === 0 && element.classList.contains(RayItemClass)) {
         requestCandidate(index)
-      })
-    }
+      }
+    })
 
     return element
+  }
+
+  // Changing eligibility alone must not recenter a manually browsed list. See ADR 0043.
+  function updateClickTargets(): void {
+    for (const item of Array.from(candidates.children).slice(0, ClickableCandidates)) {
+      item.classList.toggle(RayItemClass, composing && clickableCandidates)
+    }
   }
 
   // A press on the name keeps the composer's focus, and opens or closes the list.
