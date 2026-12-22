@@ -57,8 +57,9 @@ AI エージェントと最後の難しい不具合を直す中で、システ�
 
 - Windows 10 または Windows 11、64 ビット。対応バージョンは [.NET 10 の対応 OS 一覧](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)を参照してください。
 - 以下の XSOverlay バージョンに対応します。ほかのバージョンでも動作する可能性はありますが、未検証です。
-  - 最新の v1.x は、テスト版の XSOverlay Beta 724 と Beta 726 に対応します。Beta 725 でも動作する見込みです。実機では未検証です。
-    XSOverlay Exodus に対応した BepInEx 6 のフォーク、[BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay) を使用します。クイックインストールのアーカイブに含まれています。
+  - **正式版**の [Build 728](https://steamcommunity.com/games/1173510/announcements/detail/712294570355853437) ～ [Build 734](https://steamcommunity.com/games/1173510/announcements/detail/680770007290872373) では、最新の v1.x を使用してください。テスト版に切り替える必要はありません。Build 734 でプラグインの読み込みを確認しました。この範囲のほかのバージョンでも動作する見込みです。
+    v1.x は XSOverlay Exodus に対応した BepInEx 6 のフォーク、[BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay) を使用します。クイックインストールのアーカイブに含まれています。
+  - 最新の v1.x はテスト版の Beta 724、Beta 726、[Beta 736](https://steamcommunity.com/games/1173510/announcements/detail/233787838991173228) にも対応します。Beta 725 でも動作する見込みですが、実機では未検証です。
   - テスト版の Beta 695 ～ Beta 702 と**正式版**の Build 702 では、[v0.1.2](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/tag/v0.1.2) を使用します。この旧バージョンのメンテナンスは行いません。  
     **インストール方法が最新版と異なります。** このバージョンのリリースノートに従ってインストールします。  
     このバージョンは BepInEx 5.4.23.6 x64 で動作を確認しました。ほかのバージョンも動作する可能性は高いですが、未検証です。クイックインストールのアーカイブには BepInEx 5.4.23.6 x64 が含まれています。
@@ -81,7 +82,7 @@ AI エージェントと最後の難しい不具合を直す中で、システ�
 4. `Install-XSOverlayLoader.bat` をダブルクリックします。選択画面が表示された場合は、XSOverlay のインストール先を選びます。
 5. XSOverlay を起動すれば使えます。
 
-このアーカイブにはプラグイン、BepInEx-XSOverlay x64、対応する .NET ランタイムのコンポーネントが入っています。XSOverlay のインストール先に直接展開できます。インストーラーは置き換えるファイルをバックアップします。現行のインストーラーは Beta 724 を検証基準とし、Beta 725 と Beta 726 では `unverified` と表示します。
+このアーカイブにはプラグイン、BepInEx-XSOverlay x64、対応する .NET ランタイムのコンポーネントが入っています。XSOverlay のインストール先に直接展開できます。インストーラーは置き換えるファイルをバックアップします。現行のインストーラーは Beta 724 を検証基準とし、それ以外のバージョンでは `unverified` と表示します。
 
 ### B. 手動インストール（BepInEx-XSOverlay を入れている場合）
 

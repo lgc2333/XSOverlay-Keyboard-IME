@@ -57,8 +57,9 @@ I cannot claim this is the best VR IME solution. With good tools already availab
 
 - Windows 10 or Windows 11, 64-bit. See the [.NET 10 supported versions](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md).
 - The plugin supports the XSOverlay versions below. Other versions may work, but we have not tested them.
-  - The latest v1.x releases support XSOverlay Beta 724 and Beta 726. We expect Beta 725 to work. We have yet to test it.
-    They use [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay), the BepInEx 6 fork for XSOverlay Exodus. The quick install archive includes it.
+  - For **stable** [Build 728](https://steamcommunity.com/games/1173510/announcements/detail/712294570355853437) through [Build 734](https://steamcommunity.com/games/1173510/announcements/detail/680770007290872373), use the latest v1.x release. You can stay on the stable branch. We confirmed that Build 734 loads the plugin. We expect the other builds in this range to work.
+    Version 1.x uses [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay), the BepInEx 6 fork for XSOverlay Exodus. The quick install archive includes it.
+  - The latest v1.x release also supports Beta 724, Beta 726, and [Beta 736](https://steamcommunity.com/games/1173510/announcements/detail/233787838991173228). We expect Beta 725 to work but have yet to test it.
   - For XSOverlay Beta 695 through Beta 702 or **stable** Build 702, use [v0.1.2](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/tag/v0.1.2). We will no longer maintain this release.  
     **This release uses a different installation procedure from v1.x.** Follow the instructions in its release notes.  
     We tested this release with BepInEx 5.4.23.6 x64. Other BepInEx versions will likely work, but we have not tested them. The quick install archive includes BepInEx 5.4.23.6 x64.
@@ -81,7 +82,7 @@ I cannot claim this is the best VR IME solution. With good tools already availab
 4. Double-click `Install-XSOverlayLoader.bat`. If asked, select the XSOverlay installation folder.
 5. Start XSOverlay.
 
-The archive holds the plugin, BepInEx-XSOverlay x64, and the matching .NET runtime components. You can extract it into the XSOverlay installation folder. The installer backs up the files it replaces. The current installer uses Beta 724 as its verification baseline and shows the `unverified` warning on Beta 725 and Beta 726.
+The archive holds the plugin, BepInEx-XSOverlay x64, and the matching .NET runtime components. You can extract it into the XSOverlay installation folder. The installer backs up the files it replaces. The installer uses Beta 724 as its verification baseline. It shows the `unverified` warning on all other builds.
 
 ### B. Manual install (for users who already have BepInEx-XSOverlay)
 

@@ -57,8 +57,9 @@ VRChat 裡的中文輸入，專案立案時探索過的兩個方案都不夠用�
 
 - Windows 10 或 Windows 11，64 位元。具體版本見 [.NET 10 支援清單](https://github.com/dotnet/core/blob/main/release-notes/10.0/supported-os.md)。
 - 適用於下列版本的 XSOverlay，其他版本可能可以使用但未經驗證。
-  - 最新 v1.x 版本適用於測試版 Beta 724 和 Beta 726。Beta 725 預計可用，尚未實測。
-    其使用適配 XSOverlay Exodus 的 BepInEx 6 分支 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。（快速安裝的壓縮檔已包含它）
+  - **正式版** [Build 728](https://steamcommunity.com/games/1173510/announcements/detail/712294570355853437) 至 [Build 734](https://steamcommunity.com/games/1173510/announcements/detail/680770007290872373) 請使用最新 v1.x 版本，無需切換到測試版。已確認 Build 734 可以載入插件，此範圍內的其他版本預計可用。
+    v1.x 使用適配 XSOverlay Exodus 的 BepInEx 6 分支 [BepInEx-XSOverlay](https://github.com/lgc2333/BepInEx-XSOverlay)。（快速安裝的壓縮檔已包含它）
+  - 最新 v1.x 版本也適用於測試版 Beta 724、Beta 726 和 [Beta 736](https://steamcommunity.com/games/1173510/announcements/detail/233787838991173228)。Beta 725 預計可用，尚未實測。
   - 測試版 Beta 695 ~ Beta 702 與**正式版** Build 702 請使用 [v0.1.2](https://github.com/lgc2333/XSOverlay-Keyboard-IME/releases/tag/v0.1.2)。此歷史版本將不會被維護。  
     **請注意，其安裝方式與最新版不同！** 請依該版本的發布說明安裝。  
     此版本實測時使用 BepInEx 5.4.23.6 x64 版本，其他版本很可能可用但未經驗證。（快速安裝的壓縮檔已包含它）
@@ -81,7 +82,7 @@ VRChat 裡的中文輸入，專案立案時探索過的兩個方案都不夠用�
 4. 按兩下 `Install-XSOverlayLoader.bat`。如果跳出目錄選擇視窗，請選擇 XSOverlay 安裝目錄。
 5. 啟動 XSOverlay 即可開始使用。
 
-這個壓縮檔裡是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 執行階段元件。可以直接解壓縮到 XSOverlay 安裝目錄。安裝指令碼會備份要取代的檔案。目前的指令碼以 Beta 724 為驗證基準，在 Beta 725 和 Beta 726 上會顯示 `unverified` 提示。
+這個壓縮檔裡是插件加 BepInEx-XSOverlay x64，以及配套的 .NET 執行階段元件。可以直接解壓縮到 XSOverlay 安裝目錄。安裝指令碼會備份要取代的檔案。目前的指令碼以 Beta 724 為驗證基準，在其他版本上會顯示 `unverified` 提示。
 
 ### B. 手動安裝（如果你安裝過 BepInEx-XSOverlay）
 
