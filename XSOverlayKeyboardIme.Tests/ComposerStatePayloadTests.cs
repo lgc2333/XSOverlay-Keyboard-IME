@@ -17,7 +17,7 @@ namespace XSOverlayKeyboardIme.Tests
         public void A_composer_without_focus_asks_the_page_to_show_nothing()
         {
             JsonPayloadAssert.Equal(
-                "{\"active\":false,\"ime\":\"\",\"activeProfile\":-1,\"profiles\":[]}",
+                "{\"active\":false,\"ime\":\"\",\"activeProfile\":-1,\"candidateClick\":false,\"profiles\":[]}",
                 ComposerStatePayload.Build(ComposerState.Hidden)
             );
         }
@@ -28,7 +28,7 @@ namespace XSOverlayKeyboardIme.Tests
             var state = new ComposerState(true, "小狼毫");
 
             JsonPayloadAssert.Equal(
-                "{\"active\":true,\"ime\":\"小狼毫\",\"activeProfile\":-1,\"profiles\":[]}",
+                "{\"active\":true,\"ime\":\"小狼毫\",\"activeProfile\":-1,\"candidateClick\":false,\"profiles\":[]}",
                 ComposerStatePayload.Build(state)
             );
         }
@@ -39,7 +39,7 @@ namespace XSOverlayKeyboardIme.Tests
             var state = new ComposerState(true, "a\"b\\c");
 
             JsonPayloadAssert.Equal(
-                "{\"active\":true,\"ime\":\"a\\\"b\\\\c\",\"activeProfile\":-1,\"profiles\":[]}",
+                "{\"active\":true,\"ime\":\"a\\\"b\\\\c\",\"activeProfile\":-1,\"candidateClick\":false,\"profiles\":[]}",
                 ComposerStatePayload.Build(state)
             );
         }
@@ -50,7 +50,7 @@ namespace XSOverlayKeyboardIme.Tests
             var state = new ComposerState(true, "小狼毫", TwoImes, 0);
 
             JsonPayloadAssert.Equal(
-                "{\"active\":true,\"ime\":\"小狼毫\",\"activeProfile\":0,\"profiles\":[{\"name\":\"小狼毫\",\"language\":\"中文(简体)\"},{\"name\":\"微软拼音\",\"language\":\"中文(简体)\"}]}",
+                "{\"active\":true,\"ime\":\"小狼毫\",\"activeProfile\":0,\"candidateClick\":false,\"profiles\":[{\"name\":\"小狼毫\",\"language\":\"中文(简体)\"},{\"name\":\"微软拼音\",\"language\":\"中文(简体)\"}]}",
                 ComposerStatePayload.Build(state)
             );
         }
@@ -65,7 +65,7 @@ namespace XSOverlayKeyboardIme.Tests
             {
                 CultureInfo.CurrentCulture = culture;
                 JsonPayloadAssert.Equal(
-                    "{\"active\":false,\"ime\":\"\",\"activeProfile\":-1,\"profiles\":[]}",
+                    "{\"active\":false,\"ime\":\"\",\"activeProfile\":-1,\"candidateClick\":false,\"profiles\":[]}",
                     ComposerStatePayload.Build(ComposerState.Hidden)
                 );
             }

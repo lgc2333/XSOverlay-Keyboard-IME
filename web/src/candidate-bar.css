@@ -85,6 +85,17 @@
   font-weight: 600;
 }
 
+/* A candidate borrows the page's dropdown class to become a ray target;
+   the number it draws is the key a press asks for. */
+#bar-id .ime-candidate.dropdown-item {
+  cursor: pointer;
+}
+
+#bar-id .ime-candidate.dropdown-item:hover,
+#bar-id .ime-candidate.dropdown-item.pointer-hover {
+  background: var(--theme-hi);
+}
+
 /* A side shows its fade only while candidates remain past it. */
 #bar-id .ime-edge-fade {
   position: absolute;

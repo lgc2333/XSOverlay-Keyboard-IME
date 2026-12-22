@@ -1,7 +1,8 @@
 ---
-status: accepted
+status: superseded
 amends: ['0010']
 amended_by: ['0028', '0035', '0043']
+superseded_by: ['0071']
 ---
 
 # 候选栏只显示，点选与翻页交给键盘按键

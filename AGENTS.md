@@ -133,7 +133,7 @@ pnpm --dir web test
 
 ### 放行规则
 
-输入法说了算。键盘做它没有插件时也会做的事：键进去，输入法拿它怎么处理，就是用户看到的答案。只用公共 API（例如 TSF，IME），不做按输入法的特例。
+输入法说了算。键盘做它没有插件时也会做的事：键进去，输入法拿它怎么处理，就是用户看到的答案。只用公共 API（例如 TSF，IME），不按输入法改变按键语义。候选点选资格按档案白名单判断，见 [0070](docs/adr/0070-limit-candidate-clicks-by-profile.md)。实际送键遵循 [0071](docs/adr/0071-pick-a-candidate-by-its-digit.md)。
 
 修改模式项来源前读 [0042](docs/adr/0042-hide-the-switch-without-an-icon.md) 与 [0051](docs/adr/0051-use-taskbar-uia-for-shell-mode-clicks.md)：公开 TSF 优先，缺项时允许 InputSwitch 原图与任务栏 UIA 点击。Shell ABI 的历史适配证据见[归档记录](docs/archived/notes/input-mode-shell.md)。
 

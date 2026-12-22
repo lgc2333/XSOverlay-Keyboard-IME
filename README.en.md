@@ -7,7 +7,7 @@
 > [!NOTE]
 > This document was translated from the Chinese version by an LLM. It may contain mistranslations, or tones that differ from the original.
 
-This plugin connects XSOverlay's VR keyboard to the system IME. Compose text in the input box on the keyboard page. The composing string and the candidates show on the keyboard. Pick a candidate with the keyboard keys. The committed text goes back into the input box.
+This plugin connects XSOverlay's VR keyboard to the system IME. Compose text in the input box on the keyboard page. The composing string and the candidates show on the keyboard. Select a candidate with the keyboard or click a supported candidate. The committed text goes back into the input box.
 
 The plugin also enhances VRC ChatBox. Enable it and focus the input box to update your chat bubble once per second. Updates exclude IME preedit. Clearing the input or removing focus preserves the bubble. A successful send clears the input. An overlong draft stays in the input box. The bubble shows a shortened preview and an error appears.
 
@@ -117,21 +117,23 @@ Preedit appears to the left of the candidates by default. To move it above the t
 
 The behaviours in this section look like faults. They are deliberate.
 
-### Why the candidates cannot be clicked
+### How to click a candidate
 
-The candidate bar is display only. Clicking a candidate does nothing. The bar has no paging buttons and no page numbers.
+During composition, the bar numbers the first nine candidates. If the current IME profile allows clicks, clicking the third candidate sends the 3 key. Candidates from the tenth onward have no number and send no key. You can always use your IME’s own shortcuts on a physical keyboard or the keyboard page.
 
-#### Why it is designed this way
+#### Why does a numbered candidate ignore clicks?
 
-The plugin does not select behavior by IME name. This choice has the following limits.
+Some input schemes insert the digit into your text. To avoid this, the plugin enables clicks by default only for profiles on the [allowlist](XSOverlayKeyboardIme/Takeover/CandidateAllowList.cs). Custom key bindings can change the result even for a listed profile. Try selecting a candidate with a number key first.
 
-Clicking a candidate would make the plugin press keys for you. The same keys do different things in different IMEs: they may move the candidate, page, or do nothing at all. So the keys stay in your hands, and the IME interprets them as it always does.
+Run the plugin once, then exit XSOverlay. Edit `[CandidateClick]` in `Modules/ApplicationCore/BepInEx/config/cc.lgck.xsoverlay.keyboardime.cfg` and restart XSOverlay.
 
-Page numbers are the same. The numbers an IME reports are unreliable, so the bar shows none rather than a wrong one.
+- `Enabled = true` enables clicks. Set it to `false` to disable them entirely.
+- `OnlyAllowListed = true` allows built-in and user-added profiles. Set it to `false` to allow all identifiable TSF text services. Plain keyboard layouts and unidentified profiles still ignore clicks.
+- `ExtraAllowedInputMethods` starts empty. Switch to your IME and find `language`, `service` and `profile` on the same line in `BepInEx/LogOutput.log`. Enter their values as `languageID:serviceGUID:profileGUID`. The language ID is hexadecimal, for example `0x0804`. Use `serviceGUID:profileGUID` to match any language. Separate entries with commas or semicolons.
 
-#### What to do instead
+#### How to change pages
 
-Pick candidates and page with the keyboard. A physical keyboard and the keys on the keyboard page both work. Press them the way you already use your IME on a physical keyboard. The plugin only hands the keys to the IME, and the IME decides what they mean. Your IME's own key bindings apply. A key the keyboard page does not have cannot be pressed, so pick a key that is there.
+IME page numbers can be unreliable, so the bar has no page numbers or paging buttons. Horizontal scrolling browses the current list. Use your IME’s keys to change pages.
 
 For example, the default keys of rime-frost, the scheme I use:
 

@@ -99,6 +99,11 @@ export function requestProfile(index: number): boolean {
   return focusedAction('profile', index)
 }
 
+/** Asks for the digit shown beside a candidate. See ADR 0071. */
+export function requestCandidate(index: number): boolean {
+  return focusedAction('candidate', index)
+}
+
 function post(message: PageMessage): boolean {
   return window.__xsoKeyboardImeHost?.postMessage(message) ?? false
 }

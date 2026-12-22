@@ -11,6 +11,7 @@ namespace XSOverlayKeyboardIme.Page
                 active = state.Active,
                 ime = state.Ime,
                 activeProfile = state.ActiveProfile,
+                candidateClick = state.CandidateClick,
                 profiles = state.Profiles.Select(profile => new { name = profile.Name, language = profile.Language }),
             };
     }
